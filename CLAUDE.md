@@ -33,3 +33,7 @@ uv tool install --editable .                  # install pls and pls-run from thi
 * Only dependency is PyYAML. Python 3.10 or newer.
 * Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).
 * New keys in `pls.yml` need validation in `config.py`, a test, and a row in the README table.
+
+## Releasing
+
+Same flow as in every project of ours: collect entries in `CHANGELOG.md` under `## Unreleased`; to prepare a release set `__version__` in `src/pls_run/__init__.py` (the only place, `pyproject.toml` reads it) and rename the heading to `## <version> – Title`; a test checks both match. Dani runs `pls release`, never Claude. Projects pick up a release through the `release` branch.

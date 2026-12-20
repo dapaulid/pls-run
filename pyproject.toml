@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pls-run"
-version = "0.1.0"
+dynamic = ["version"]  # from pls_run.__version__, the only place to set it
 description = "A small, fast task runner: quiet when things work, loud when they fail."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -13,6 +13,9 @@ dependencies = ["PyYAML>=6"]
 [project.scripts]
 pls = "pls_run.cli:main"
 pls-run = "pls_run.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pls_run.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

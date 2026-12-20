@@ -1,3 +1,5 @@
 """pls: a small, fast task runner."""
 
-__version__ = "0.1.0"
+# The only place for the version; the top heading of CHANGELOG.md must match it
+# (or be Unreleased), see tests. pyproject.toml reads it from here.
+__version__ = "0.1.1"

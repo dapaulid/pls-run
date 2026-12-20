@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 – Colors in cmd.exe
 
 - Fix: colors in cmd.exe after git ran (showed as ←[32m)
 

@@ -351,6 +351,19 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.git("tag"), "")
 
 
+class VersionTest(unittest.TestCase):
+    def test_changelog_matches_version(self):
+        """pls release tags the top heading of CHANGELOG.md; it must be the version we ship."""
+        import re
+
+        from pls_run import __version__
+
+        root = os.path.dirname(SRC)
+        with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
+            top = re.search(r"^## +(\S+)", f.read(), re.M).group(1)
+        self.assertIn(top, ("Unreleased", __version__))
+
+
 class ConfigTest(unittest.TestCase):
     def check_error(self, text: str, expected: str):
         p = Project({"pls.yml": text})
