@@ -34,7 +34,7 @@ uv tool install --editable .                  # the same, the first time (before
 
 * Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
 * When YAML parsing changes (loader, constructors), raise `CACHE_FORMAT` in `config.py`, or old cache entries survive in editable installs.
-* Only dependency is PyYAML. Python 3.10 or newer.
+* Only dependency is PyYAML. Python 3.11 or newer (3.10 is out of support since October 2026; 3.11 brings `tomllib`).
 * Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).
 * New keys in `pls.yml` need validation in `config.py`, a test, and a row in the README table.
 

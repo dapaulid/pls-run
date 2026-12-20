@@ -7,7 +7,7 @@ name = "pls-run"
 dynamic = ["version"]  # from pls_run.__version__, the only place to set it
 description = "A small, fast task runner: quiet when things work, loud when they fail."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["PyYAML>=6"]
 
 [project.scripts]

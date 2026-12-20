@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
+import tomllib
 
 from .config import Config
 from .ui import BOLD, DIM, RED, YELLOW, Ui
@@ -92,15 +92,9 @@ def plan(root: str) -> tuple[list[list[str]], list[str]]:
 
 
 def _has_scripts(path: str) -> bool:
-    with open(path, "rb") as f:
-        data = f.read()
     try:
-        import tomllib  # Python 3.11+
-    except ImportError:
-        # Python 3.10: good enough for the usual way of writing it.
-        return re.search(rb"^\s*\[project\.scripts\]", data, re.MULTILINE) is not None
-    try:
-        project = tomllib.loads(data.decode("utf-8")).get("project", {})
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        with open(path, "rb") as f:
+            project = tomllib.load(f).get("project", {})
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
         return False
     return bool(project.get("scripts"))
