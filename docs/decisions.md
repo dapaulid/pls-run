@@ -86,6 +86,14 @@ Design, and why:
 
 Rejected: caching the whole parsed config (would need include tracking and cannot store built-in tasks); `marshal` instead of JSON (binary, hardly faster, json is loaded anyway).
 
+## No dataclasses or typing on the start path
+
+Added 20.12.2026. dataclasses pulls in inspect, ast and dis (nothing else in pls needs them), typing was only there for `Callable`. `Task`, `Config` and `Outcome` are plain classes now, `Callable` comes from `collections.abc`, which Python loads at startup anyway. `Section` in `release.py` stays a dataclass: that module loads only for `pls release`.
+
+Cost: names appear twice (parameter and `self.x = x`), no automatic `__repr__` and `==` (nothing used them). Dani likes dataclasses; the trade was accepted because only three small classes are affected.
+
+Measured with both changes (same method as above): `pls` 139 ms before, 94 ms after (config cache 113 ms).
+
 ## Built-in tasks instead of a shared file
 
 First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collaboration repo, copied into each project. Rejected (20.12.2026): CI cannot read the private repo, and copies go stale. Since pls is our own tool, shared tasks are built in (`builtins.py`), updated with `uv tool upgrade pls-run`, and a project overrides one with a task of the same name.
@@ -112,7 +120,7 @@ Details: one `git push --atomic origin main v2.1 main:refs/heads/release`, so ei
 
 ## Ideas (not done)
 
-* Startup: yaml is skipped since 20.12.2026 (see Config cache). Left: plain classes instead of dataclasses (about 15 ms), hashlib and difflib only when needed (about 8 ms).
+* Startup: yaml, dataclasses and typing are off the start path since 20.12.2026 (see above). Left: hashlib and difflib only when needed (about 8 ms, close to the noise).
 * Task cache: two pls running at once each rewrite the whole `.pls/cache.json` from what they read at their start. One can bring back an entry the other just removed after a failure, so a failed task could count as up to date. Rare; possible fixes: re-read before writing, or one file per task.
 * Running deps in parallel.
 * Branch names `main`, `release` and remote `origin` are fixed; make them configurable if a project needs it.

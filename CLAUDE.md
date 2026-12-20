@@ -30,7 +30,7 @@ uv tool install --editable .                  # install pls and pls-run from thi
 
 ## Rules
 
-* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: it is a third of the start and the config cache exists to skip it (a test checks).
+* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
 * When YAML parsing changes (loader, constructors), raise `CACHE_FORMAT` in `config.py`, or old cache entries survive in editable installs.
 * Only dependency is PyYAML. Python 3.10 or newer.
 * Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).

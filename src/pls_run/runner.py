@@ -8,7 +8,6 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
 
 from . import commands
 from .cache import Cache, fingerprint
@@ -20,12 +19,13 @@ TAIL_LINES = 50  # lines of output shown when a command fails
 INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
 
 
-@dataclass
-class Outcome:
-    ok: bool
-    code: int = 0
-    seconds: float = 0.0
-    skipped: bool = False  # up to date
+class Outcome:  # a plain class, not a dataclass: see Task in config.py
+    def __init__(self, ok: bool, code: int = 0, seconds: float = 0.0,
+                 skipped: bool = False):
+        self.ok = ok
+        self.code = code
+        self.seconds = seconds
+        self.skipped = skipped  # up to date
 
 
 class Interrupted(Exception):

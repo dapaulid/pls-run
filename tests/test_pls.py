@@ -423,11 +423,17 @@ class ConfigCacheTest(unittest.TestCase):
         self.addCleanup(self.p.close)
         self.cache_file = os.path.join(self.p.dir, ".pls", "config.json")
 
+    # Slow to import, kept off the start path (docs/decisions.md, Config cache).
+    HEAVY = ("yaml", "dataclasses", "inspect", "typing")
+
     def list_tasks(self) -> tuple[str, bool]:
-        """Lists the tasks in a fresh process; returns output and whether yaml was imported."""
+        """Lists the tasks in a fresh process; returns output and whether yaml was imported.
+
+        Also checks that no other heavy module was imported.
+        """
         code = (
             "import sys; from pls_run.cli import main; main([]); "
-            "print('yaml imported:', 'yaml' in sys.modules)"
+            f"print('heavy:', *[m for m in {self.HEAVY!r} if m in sys.modules])"
         )
         env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
         r = subprocess.run(
@@ -435,8 +441,10 @@ class ConfigCacheTest(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8",
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        out, flag = r.stdout.rsplit("yaml imported: ", 1)
-        return out, flag.strip() == "True"
+        out, heavy = r.stdout.rsplit("heavy:", 1)
+        loaded = set(heavy.split())
+        self.assertEqual(loaded - {"yaml"}, set(), "imported on every start")
+        return out, "yaml" in loaded
 
     def test_hit_skips_yaml_and_gives_the_same(self):
         first, parsed = self.list_tasks()

@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass  # fine here: this module loads only for `pls release`
 
 from .config import BUILTIN, Config
 from .ui import BOLD, DIM, GREEN, RED, Ui, interactive

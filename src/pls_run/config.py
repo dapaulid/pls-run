@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import difflib
 import os
-from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable  # not typing: Python loads this one anyway
 
 from . import __version__, commands
 from .state import read_json, stamp, write_json
@@ -28,30 +27,35 @@ class ConfigError(Exception):
     pass
 
 
-@dataclass
+# Plain classes, not dataclasses: importing dataclasses pulls in inspect, ast
+# and dis, about 15 ms of the start (measured 20.12.2026, docs/decisions.md).
+
+
 class Task:
-    name: str
-    origin: str  # file the task was defined in, relative to the project root
-    desc: str = ""
-    commands: list[str] = field(default_factory=list)
-    deps: list[str] = field(default_factory=list)
-    output: str = "on-error"
-    shell: bool = False
-    sources: list[str] = field(default_factory=list)
-    outputs: list[str] = field(default_factory=list)
-    # Built-in tasks run Python code instead of commands:
-    # action(config, ui, args) -> exit code.
-    action: Callable | None = None
+    def __init__(self, name: str, origin: str, desc: str = "",
+                 action: Callable | None = None):
+        self.name = name
+        self.origin = origin  # file the task was defined in, relative to the project root
+        self.desc = desc
+        self.commands: list[str] = []
+        self.deps: list[str] = []
+        self.output = "on-error"
+        self.shell = False
+        self.sources: list[str] = []
+        self.outputs: list[str] = []
+        # Built-in tasks run Python code instead of commands:
+        # action(config, ui, args) -> exit code.
+        self.action = action
 
 
 BUILTIN = "built-in"  # origin of built-in tasks
 
 
-@dataclass
 class Config:
-    root: str  # directory containing pls.yml; tasks run here
-    path: str
-    tasks: dict[str, Task]
+    def __init__(self, root: str, path: str, tasks: dict[str, Task]):
+        self.root = root  # directory containing pls.yml; tasks run here
+        self.path = path
+        self.tasks = tasks
 
 
 def find(start: str) -> str | None:
