@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `pls install` in pls-run itself broke the installed pls on Windows; now it says to run `uv tool install --editable .` instead
+
 ## 0.2.0 – pls install, faster start
 
 - New built-in task `pls install`: dependencies, and the project's own command on PATH (editable): npm install / npm link, uv tool install --editable

@@ -10,8 +10,7 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 pls check                                     # all tests (pls runs on itself, see pls.yml)
 python -m unittest discover -s tests          # the same without pls (about 8 s)
 PYTHONPATH=src python -m pls_run [args]       # run from source without installing
-pls install                                   # install pls and pls-run from this folder (editable)
-uv tool install --editable .                  # the same, the first time (before pls exists)
+uv tool install --editable .                  # install pls and pls-run from this folder (editable); not `pls install`: pls cannot replace itself while it runs
 ```
 
 ## Layout

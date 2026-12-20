@@ -259,6 +259,20 @@ class BuiltinTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("$ npm install\n$ npm link\n$ uv tool install --editable .\n", r.stderr)
 
+    def test_install_refuses_to_replace_itself(self):
+        # Named like the environment this Python runs from, the project looks
+        # like the tool pls itself runs from (see install._is_running_tool).
+        name = os.path.basename(os.path.normpath(sys.prefix))
+        p = self.project({
+            "pls.yml": "tasks: {}\n",
+            "pyproject.toml": f'[project]\nname = "{name}"\n\n[project.scripts]\nx = "x:main"\n',
+        })
+        r = p.pls("install")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("pls cannot reinstall itself", r.stderr)
+        self.assertIn("Run it yourself: uv tool install --editable .", r.stderr)
+        self.assertNotIn("$ uv", r.stderr)
+
     def test_install_without_command(self):
         p = self.project({
             "pls.yml": "tasks: {}\n",

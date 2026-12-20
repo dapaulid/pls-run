@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tomllib
 
 from .config import Config
@@ -40,9 +42,13 @@ def install(config: Config, ui: Ui, args: list[str]) -> int:
         else:
             ui.line(ui.paint(f"pls install: unknown argument {arg} (only -n)", RED))
             return 2
-    steps, notes = plan(config.root)
+    steps, notes, problems = plan(config.root)
     for note in notes:
         ui.line(ui.paint(note, YELLOW))
+    if problems:
+        for problem in problems:
+            ui.line(ui.paint(problem, RED))
+        return 1
     if not steps and not notes:
         ui.line(ui.paint("nothing to install (no package.json or pyproject.toml)", DIM))
     for argv in steps:
@@ -63,10 +69,12 @@ def install(config: Config, ui: Ui, args: list[str]) -> int:
     return 0
 
 
-def plan(root: str) -> tuple[list[list[str]], list[str]]:
-    """The commands to run, and notes about what is not installed and why."""
+def plan(root: str) -> tuple[list[list[str]], list[str], list[str]]:
+    """The commands to run, notes about what is not installed and why, and
+    problems that stop the install before anything runs."""
     steps: list[list[str]] = []
     notes: list[str] = []
+    problems: list[str] = []
 
     package_json = os.path.join(root, "package.json")
     if os.path.isfile(package_json):
@@ -81,20 +89,47 @@ def plan(root: str) -> tuple[list[list[str]], list[str]]:
 
     pyproject = os.path.join(root, "pyproject.toml")
     if os.path.isfile(pyproject):
-        if _has_scripts(pyproject):
-            steps.append(["uv", "tool", "install", "--editable", "."])
-        else:
+        project = _project(pyproject)
+        uv = ["uv", "tool", "install", "--editable", "."]
+        if not project.get("scripts"):
             notes.append(
                 "pyproject.toml has no [project.scripts], so there is no command to "
                 "install; dependencies of a library are not installed (yet)"
             )
-    return steps, notes
+        elif _is_running_tool(project.get("name", "")):
+            problems.append(
+                "pls cannot reinstall itself: uv would replace the folder pls is "
+                "running from (on Windows that fails and leaves pls broken). "
+                f"Run it yourself: {' '.join(uv)}"
+            )
+        else:
+            steps.append(uv)
+    return steps, notes, problems
 
 
-def _has_scripts(path: str) -> bool:
+def _project(path: str) -> dict:
+    """The [project] table of pyproject.toml, or {} if it cannot be read."""
     try:
         with open(path, "rb") as f:
             project = tomllib.load(f).get("project", {})
     except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
-        return False
-    return bool(project.get("scripts"))
+        return {}
+    return project if isinstance(project, dict) else {}
+
+
+def _is_running_tool(name: str) -> bool:
+    """Is this pls running from the uv tool environment of project `name`?
+
+    uv keeps each tool in a folder named after it (...\\uv\\tools\\pls-run), and
+    sys.prefix is that folder. Found 20.12.2026: `pls install` in pls-run
+    itself made uv delete the Scripts folder holding the running pls.exe,
+    which Windows refuses, and the tool was left half installed. Checked on
+    every system, not only Windows, so that pls behaves the same everywhere.
+    """
+    running = os.path.basename(os.path.normpath(sys.prefix))
+    return bool(name) and _normalize(running) == _normalize(name)
+
+
+def _normalize(name: str) -> str:
+    # Python package names: case, "-", "_" and "." do not matter (PEP 503).
+    return re.sub(r"[-_.]+", "-", name).lower()
