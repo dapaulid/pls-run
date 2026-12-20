@@ -6,6 +6,7 @@ import math
 import os
 import shutil
 import sys
+import threading
 
 GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
 BAR_WIDTH = 20
@@ -64,6 +65,10 @@ class Ui:
         self.ok, self.fail, self.warn = self._symbols()
         self.full, self.empty = self._bar_chars()
         self._status_shown = False
+        # For output: stream, where a reader thread writes the command's
+        # output while the main thread redraws the status line.
+        self._lock = threading.Lock()
+        self._line_start = True  # False: a half line of output is on screen
 
     def _want_color(self) -> bool:
         if os.environ.get("NO_COLOR"):
@@ -137,14 +142,41 @@ class Ui:
         """A single line that is overwritten in place (only on a terminal)."""
         if not self.tty:
             return
-        width = shutil.get_terminal_size((80, 20)).columns - 1
-        self._write("\r\033[K" + clip(text, width))
-        self._status_shown = True
+        with self._lock:
+            # After a half line of output (a prompt, a counter with \r) the
+            # status would land behind it, and clearing it would erase it.
+            # So the bar waits for the end of that line.
+            if not self._line_start:
+                return
+            width = shutil.get_terminal_size((80, 20)).columns - 1
+            self._write("\r\033[K" + clip(text, width))
+            self._status_shown = True
 
     def clear_status(self):
         if self._status_shown:
             self._write("\r\033[K")
             self._status_shown = False
+
+    def echo(self, text: str):
+        """Output of a command (output: stream): it goes to stdout above the
+        status line, which is cleared first and redrawn by the next tick."""
+        if not text:
+            return
+        with self._lock:
+            self.clear_status()
+            if os.name == "nt" and "\033[" in text:
+                _enable_windows_ansi(sys.stdout)  # the child may have switched it off
+            sys.stdout.write(text)
+            sys.stdout.flush()
+            self._line_start = text.endswith("\n")
+
+    def end_echo(self):
+        """After the command: finish a half line, so the summary gets its own."""
+        with self._lock:
+            if not self._line_start:
+                sys.stdout.write("\n")
+                sys.stdout.flush()
+            self._line_start = True
 
 
 def utf8_when_piped(stream):

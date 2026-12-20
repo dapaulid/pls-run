@@ -128,6 +128,52 @@ class PlsTest(unittest.TestCase):
         r = p.pls("show")
         self.assertEqual(r.stdout.strip(), "42")
 
+    def test_stream_without_terminal_is_live(self):
+        # Piped (as here): no status line, and no FORCE_COLOR forced on the
+        # command, so no color codes end up in a file or pipe.
+        p = self.project({"pls.yml": """
+            tasks:
+              show:
+                output: stream
+                run: 'PY -c "import os; print(42, os.environ.get(''FORCE_COLOR''))"'
+            """})
+        r = p.pls("show")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "42 None")
+
+    @unittest.skipUnless(sys.platform != "win32", "needs a pseudo terminal (pty)")
+    def test_stream_on_a_terminal(self):
+        import pty
+
+        p = self.project({"pls.yml": """
+            tasks:
+              show:
+                output: stream
+                run: 'PY -c "import os; print(''colors'', os.environ.get(''FORCE_COLOR'')); print(''äö'', end='''')"'
+            """})
+        env = dict(os.environ, PYTHONPATH=SRC)
+        env.pop("FORCE_COLOR", None)
+        env.pop("NO_COLOR", None)
+        main, child = pty.openpty()
+        proc = subprocess.Popen([sys.executable, "-m", "pls_run", "show"], cwd=p.dir, env=env,
+                                stdin=subprocess.DEVNULL, stdout=child, stderr=child)
+        os.close(child)
+        out = b""
+        while True:
+            try:
+                data = os.read(main, 65536)
+            except OSError:  # Linux: EIO once the other side is closed
+                break
+            if not data:
+                break
+            out += data
+        os.close(main)
+        self.assertEqual(proc.wait(), 0)
+        text = out.decode("utf-8", errors="replace")
+        self.assertIn("colors 1", text)  # FORCE_COLOR=1 for the command
+        # The half line at the end is finished before the summary.
+        self.assertRegex(text, r"äö\r?\n.*show succeeded")
+
     def test_deps_run_once_in_order(self):
         p = self.project({"pls.yml": """
             tasks:
@@ -597,6 +643,31 @@ class TimingsTest(unittest.TestCase):
                          "###################- 99%  longer than usual, 13 s so far     ")
         widths = {len(ui.progress(e, 3600)) for e in [0.1, 3000, 3599]}
         self.assertEqual(len(widths), 1)
+
+    def test_echo_and_status_line(self):
+        """output: stream: the command's output goes above the status line,
+        and the status line never lands behind a half line."""
+        import io
+        from unittest import mock
+
+        from pls_run.ui import Ui
+
+        class Tty(io.StringIO):
+            def isatty(self):
+                return True
+
+        screen = Tty()  # stdout and stderr on the same terminal
+        with mock.patch("sys.stdout", screen), mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+            ui = Ui(screen)
+            ui.status("A")
+            ui.echo("one\nhalf")  # clears the status line first
+            ui.status("B")        # skipped: it would land behind "half"
+            ui.echo(" done\n")
+            ui.status("C")
+            ui.echo("last")
+            ui.end_echo()         # finishes the half line
+        self.assertEqual(screen.getvalue(),
+                         "\r\033[KA" "\r\033[K" "one\nhalf" " done\n" "\r\033[KC" "\r\033[K" "last\n")
 
     def test_clip_counts_only_visible_characters(self):
         from pls_run.ui import clip

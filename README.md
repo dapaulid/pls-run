@@ -72,7 +72,7 @@ tasks:
 | `desc` | shown by `pls` (the task list) | empty |
 | `run` | commands, one per line; empty lines and `#` lines are skipped; stops at the first failure | none |
 | `deps` | tasks to run first, in order, each at most once | none |
-| `output` | `on-error`: buffer and show only on failure; `live`: show as it happens (for tasks whose output *is* the result) | `on-error` |
+| `output` | `on-error`: buffer and show only on failure; `live`: show as it happens (for tasks whose output *is* the result); `stream`: like `live`, with the progress bar below the output (see below) | `on-error` |
 | `shell` | `true`: run each line through the system shell (`cmd` on Windows, `sh` elsewhere) for pipes and the like | `false` |
 | `sources` | glob patterns (`**` = any depth); the task is skipped if none of them changed since the last successful run | none |
 | `outputs` | glob patterns that must exist for the task to count as up to date | none |
@@ -151,6 +151,8 @@ Exit code: that of the failing command, 2 for errors in `pls.yml`, 130 after Ctr
 pls keeps its state in `.pls/` (logs, task cache, the parsed `pls.yml` so that an unchanged file starts faster, and earlier run times for the progress bar) and puts a `.gitignore` there, so git ignores it without changes to your project.
 
 Colors: off when output is piped, on with `FORCE_COLOR` or in GitHub Actions, never with `NO_COLOR`.
+
+`output: stream` passes the output on through a pipe, so that the progress bar can stay in the last line below it. The command then sees a pipe instead of a terminal and may leave out its colors, so pls sets `FORCE_COLOR=1` for it (Node and many other tools keep their colors then), unless you set `FORCE_COLOR` or `NO_COLOR` yourself. When pls itself writes to a file or pipe, `stream` behaves exactly like `live`. Use `live` for commands that draw their own progress or redraw the screen.
 
 ## Development
 

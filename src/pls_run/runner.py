@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import os
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ from . import commands, timings
 from .cache import Cache, fingerprint
 from .config import Config, ConfigError, Task
 from .state import state_dir
-from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, duration
+from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, _isatty, duration
 
 TAIL_LINES = 50  # lines of output shown when a command fails
 INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
@@ -124,10 +125,14 @@ class Runner:
         if use_cache and not self.force and self.cache.up_to_date(task, fp):
             return Outcome(ok=True, skipped=True)
 
-        live = self.verbose or task.output == "live"
+        mode = "live" if self.verbose else task.output
+        if mode == "stream" and not (self.ui.tty and _isatty(sys.stdout)):
+            # Without a terminal there is no status line, and the output is
+            # best passed on untouched (no forced colors in a file or pipe).
+            mode = "live"
         root = self.config.root
         timing_key = timings.key(task.name, args)
-        expected = None if live else timings.estimate(root, timing_key)
+        expected = None if mode == "live" else timings.estimate(root, timing_key)
         log_path = os.path.join(state_dir(root), "logs", f"{task.name}.log")
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         start = time.perf_counter()
@@ -136,12 +141,12 @@ class Runner:
                 extra = args if i == len(task.commands) - 1 else []
                 log.write(f"$ {line}{' ' + ' '.join(extra) if extra else ''}\n".encode())
                 log.flush()
-                code, output = self._run_command(task, line, extra, live, log, start, expected)
+                code, output = self._run_command(task, line, extra, mode, log, start, expected)
                 if code != 0:
                     seconds = time.perf_counter() - start
                     if use_cache:
                         self.cache.forget(task)
-                    if not live:
+                    if mode == "on-error":  # otherwise the output is on screen already
                         self._show_failure(task, line, output, log_path)
                     return Outcome(ok=False, code=code, seconds=seconds)
         seconds = time.perf_counter() - start
@@ -162,24 +167,37 @@ class Runner:
             return None
         return [exe] + argv[1:]
 
-    def _run_command(self, task, line, extra, live, log, start, expected) -> tuple[int, bytes]:
+    def _run_command(self, task, line, extra, mode, log, start, expected) -> tuple[int, bytes]:
         cmd = self._command(task, line, extra)
         if cmd is None:
             message = f"command not found: {commands.split(line)[0]}\n".encode()
             log.write(message)
+            if mode == "stream":
+                self.ui.echo(message.decode())
             return 127, message
         root = self.config.root
-        if live:
+        if mode == "live":
             self.ui.clear_status()
             proc = subprocess.Popen(cmd, cwd=root, shell=task.shell)
             return self._wait(proc), b""
 
+        stream = mode == "stream"
+        env = None
+        if stream and "FORCE_COLOR" not in os.environ and "NO_COLOR" not in os.environ:
+            # The command now writes into a pipe and would leave out its
+            # colors; many tools (Node among them) keep them with FORCE_COLOR.
+            # Only here: pls itself writes to a terminal (see _run_task), and
+            # a FORCE_COLOR or NO_COLOR of the user's own is left alone.
+            env = dict(os.environ, FORCE_COLOR="1")
         proc = subprocess.Popen(
-            cmd, cwd=root, shell=task.shell,
-            stdin=subprocess.DEVNULL,  # buffered tasks cannot ask questions
+            cmd, cwd=root, shell=task.shell, env=env,
+            # Buffered tasks cannot ask questions; streamed ones can.
+            stdin=None if stream else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         chunks: list[bytes] = []
+        # Incremental, so that a character split between two reads stays whole.
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
         def read():
             fd = proc.stdout.fileno()
@@ -187,8 +205,13 @@ class Runner:
                 data = os.read(fd, 65536)
                 if not data:
                     break
-                chunks.append(data)
                 log.write(data)
+                if stream:
+                    self.ui.echo(decoder.decode(data))
+                else:
+                    chunks.append(data)
+            if stream:
+                self.ui.echo(decoder.decode(b"", final=True))
 
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
@@ -204,6 +227,8 @@ class Runner:
         finally:
             if not reader.is_alive():  # the reader still uses it otherwise
                 proc.stdout.close()
+                if stream:
+                    self.ui.end_echo()
         self.ui.clear_status()
         return self._wait(proc), b"".join(chunks)
 

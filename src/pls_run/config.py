@@ -20,7 +20,7 @@ FILENAME = "pls.yml"
 
 TOP_KEYS = {"include", "tasks"}
 TASK_KEYS = {"desc", "run", "deps", "output", "shell", "sources", "outputs"}
-OUTPUT_MODES = ("on-error", "live")
+OUTPUT_MODES = ("on-error", "live", "stream")
 
 
 class ConfigError(Exception):

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New `output: stream`: output shown as it happens, with the progress bar below it (`FORCE_COLOR=1` for the command, so it keeps its colors)
 - Summary lines end with date and time, details in gray: `✓ check succeeded (took 9.8 s, ended 2026-12-20 15:42:07)`
 - Ctrl+C shows `⚠ test interrupted (after 61.0 s, ...)` in yellow instead of a red failure
 - Built-in tasks have cyan names in the task list
