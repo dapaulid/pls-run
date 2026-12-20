@@ -179,6 +179,9 @@ class Runner:
         except KeyboardInterrupt:
             self._stop(proc)
             raise Interrupted() from None
+        finally:
+            if not reader.is_alive():  # the reader still uses it otherwise
+                proc.stdout.close()
         self.ui.clear_status()
         return self._wait(proc), b"".join(chunks)
 
