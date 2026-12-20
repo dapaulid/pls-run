@@ -141,6 +141,16 @@ Dani's goal (20.12.2026): after `pls install` all dependencies are there, and if
 
 Rejected for now (20.12.2026): running pls-run's own tests through `uv run` (own `.venv` with PyYAML) or with pls's own Python. Testing a tool with itself is a chicken-and-egg problem, and two ways to run the tests are confusing. The tests keep running with the normal Python, which needs PyYAML.
 
+## init
+
+Dani's idea (20.12.2026), after `pls` in an empty folder said only "no pls.yml". Like `uv init`, `npm init`, `git init`.
+
+* **pls.yml marks the project** (decided with Dani): it is also the root for every built-in task. Without it pls would have to guess the root (the current folder? the git root?), and `clean` in a folder pls does not know could delete someone else's `build/` (a CMake build folder, say). So without `pls.yml` only `init` works, and the error message points to it. Considered: built-ins without `pls.yml` (`install` right after a clone would be handy), rejected as less consistent and riskier; one `pls init` costs a second.
+* **Only what is certain** ("B in klein", Dani): a task per npm script (`npm run NAME`; npm's lifecycle scripts and `pre`/`post` scripts left out, npm runs those by itself), `test` for `tests/test_*.py` (unittest, our convention), `check` with `test` as dep, because `pls release` runs `check`. A name that is taken stays with the first (npm's `test` before Python's). With nothing found an example task, so the file is valid and runs. Considered: a bare template with comments (A), rejected: right away usable is nicer; its comments are in the header now.
+* Never overwrites. Below a project (a `pls.yml` in a parent) it writes one anyway and says so: why else type `pls init` there.
+* Loads what it wrote and removes it again if that fails (a bug in pls, never the user's).
+* Later perhaps more structure (`CLAUDE.md`, `README.md`, `docs/`, `build/`) for uniform projects (Dani). Kept out for now: that is our habit, not a task runner's job.
+
 ## Ideas (not done)
 
 * Startup: yaml, dataclasses and typing are off the start path since 20.12.2026 (see above). Left: hashlib and difflib only when needed (about 8 ms, close to the noise).

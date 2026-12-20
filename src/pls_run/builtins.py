@@ -14,7 +14,7 @@ import stat
 import subprocess
 import sys
 
-from .config import BUILTIN, CONFIG_CACHE, Config, Task
+from .config import BUILTIN, CONFIG_CACHE, FILENAME, Config, Task
 from .state import STATE_DIR
 from .ui import BOLD, CYAN, DIM, RED, YELLOW, Ui, interactive
 
@@ -31,6 +31,8 @@ def builtin_tasks() -> list[Task]:
              desc="install dependencies, and the project's command on PATH (editable; -n: only show)"),
         Task(name="release", origin=BUILTIN, action=_release,
              desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)"),
+        Task(name="init", origin=BUILTIN, action=_init, summary=False,
+             desc=f"write a first {FILENAME} here (npm scripts, Python tests, check)"),
         Task(name="timings", origin=BUILTIN, action=timings, summary=False,
              desc="slowest tasks from earlier runs ([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])"),
     ]
@@ -98,6 +100,13 @@ def _install(config: Config, ui: Ui, args: list[str]) -> int:
     from .install import install  # lazy: only needed when installing
 
     return install(config, ui, args)
+
+
+def _init(config: Config, ui: Ui, args: list[str]) -> int:
+    # Inside a project: here a pls.yml exists already (init refuses), or it
+    # is in a parent and init writes a new one for this directory.
+    from . import init  # lazy: only needed here
+    return init.run(os.getcwd(), ui, args, found=config.path)
 
 
 def _release(config: Config, ui: Ui, args: list[str]) -> int:

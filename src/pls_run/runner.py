@@ -172,8 +172,8 @@ class Runner:
         if cmd is None:
             message = f"command not found: {commands.split(line)[0]}\n".encode()
             log.write(message)
-            if mode == "stream":
-                self.ui.echo(message.decode())
+            if mode != "on-error":  # on-error shows it with the failure output
+                self.ui.line(self.ui.paint(message.decode().rstrip(), RED))
             return 127, message
         root = self.config.root
         if mode == "live":

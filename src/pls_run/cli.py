@@ -17,7 +17,7 @@ from .ui import BOLD, CYAN, DIM, RED, Ui, utf8_when_piped
 USAGE = f"""usage: pls [options] [task [args...]]
 
 Runs a task from {FILENAME} (searched in this directory and its parents).
-Without a task, lists all tasks.
+Without a task, lists all tasks. `pls init` writes a first {FILENAME}.
 
 options:
   -v, --verbose   show all output live (normally only shown on failure)
@@ -58,7 +58,14 @@ def main(argv: list[str] | None = None) -> int:
 
     path = find(os.getcwd())
     if path is None:
-        ui.line(ui.paint(f"pls: no {FILENAME} here or in any parent directory", RED))
+        # Without pls.yml there is no project, and so no root for the
+        # built-in tasks (clean in a strange directory could delete someone
+        # else's build/). Only init works here, it makes the project.
+        if task_name == "init":
+            from . import init  # lazy: only needed here
+            return init.run(os.getcwd(), ui, args, found=None)
+        ui.line(ui.paint(f"pls: no {FILENAME} here or in any parent directory", RED)
+                + " (pls init creates one)")
         return 2
     try:
         config = load(path)

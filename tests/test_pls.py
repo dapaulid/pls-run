@@ -239,6 +239,18 @@ class PlsTest(unittest.TestCase):
         self.assertIn("succeeded", p.pls("build").stderr)
         self.assertIn("up to date", p.pls("build").stderr)
 
+    def test_command_not_found_when_live(self):
+        # The message went only to the log, and live output shows no log.
+        p = self.project({"pls.yml": """
+            tasks:
+              a:
+                output: live
+                run: 'no-such-program-xyz'
+            """})
+        r = p.pls("a")
+        self.assertEqual(r.returncode, 127)
+        self.assertIn("command not found: no-such-program-xyz", r.stderr)
+
     def test_command_not_found(self):
         p = self.project({"pls.yml": "tasks:\n  x:\n    run: 'no-such-command-pls'\n"})
         r = p.pls("x")
@@ -299,6 +311,59 @@ class BuiltinTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(p.dir, "work.txt")))  # untracked, not ignored
         self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls")))
         self.assertIn("nothing to remove", p.pls("clean-all").stderr)
+
+    def test_without_pls_yml_only_init_works(self):
+        p = self.project({})
+        for args in [(), ("clean",)]:
+            r = p.pls(*args)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("no pls.yml here or in any parent directory (pls init creates one)", r.stderr)
+        r = p.pls("init")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("created pls.yml with tasks: hello", r.stderr)
+        r = p.pls("hello")  # the example runs, and its output shows
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "hello from pls")
+
+    def test_init_finds_npm_scripts_and_python_tests(self):
+        p = self.project({
+            "package.json": """{"scripts": {"build": "node b.mjs", "pretest": "x", "test": "vitest",
+                                            "postinstall": "y", "build:prod": "node b.mjs --prod's"}}""",
+            "tests/test_a.py": "",
+        })
+        r = p.pls("init")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        config = load(os.path.join(p.dir, "pls.yml"))
+        own = [n for n, t in config.tasks.items() if t.origin == "pls.yml"]
+        # npm's own test wins over the Python one; lifecycle and pre/post scripts are left out
+        self.assertEqual(own, ["build", "test", "build:prod", "check"])
+        self.assertEqual(config.tasks["build:prod"].commands, ["npm run build:prod"])
+        self.assertEqual(config.tasks["build:prod"].desc, "node b.mjs --prod's")
+        self.assertEqual(config.tasks["check"].deps, ["test"])
+
+        p = self.project({"tests/test_a.py": ""})
+        p.pls("init")
+        config = load(os.path.join(p.dir, "pls.yml"))
+        self.assertEqual(config.tasks["test"].commands, ["python -m unittest discover -s tests"])
+
+    def test_init_never_overwrites(self):
+        p = self.project({"pls.yml": "tasks:\n  mine:\n    run: 'PY -c pass'\n"})
+        r = p.pls("init")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("pls.yml exists already, nothing changed", r.stderr)
+        with open(os.path.join(p.dir, "pls.yml"), encoding="utf-8") as f:
+            self.assertIn("mine", f.read())
+
+    def test_init_below_a_project(self):
+        p = self.project({"pls.yml": "tasks:\n  mine:\n    run: 'PY -c pass'\n"})
+        sub = os.path.join(p.dir, "sub")
+        os.makedirs(sub)
+        env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
+        r = subprocess.run([sys.executable, "-m", "pls_run", "init"], cwd=sub, env=env,
+                           capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("note: ../pls.yml covered this directory so far", r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(sub, "pls.yml")))
 
     def test_install_plan(self):
         # -n only shows the commands; really installing would touch the machine.

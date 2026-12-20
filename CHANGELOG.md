@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New built-in task `pls init`: writes a first `pls.yml` (npm scripts, Python tests, `check`); without a `pls.yml`, pls points to it
+- Fix: with `output: live` or `stream`, a missing program showed only `✗ FAILED`; now it says `command not found: ...`
+
 ## 0.3.0 – Progress bar
 
 - Progress bar from earlier runs in the status line: `… test  ━━━━━━━━━━━━──────── 56%  ETA 6 s`, or `longer than usual` past the usual time. Kept per task and arguments in `.pls/timings.json`
