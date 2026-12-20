@@ -552,6 +552,24 @@ class TimingsTest(unittest.TestCase):
         with open(os.path.join(p.dir, ".pls", "timings.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["test"]["runs"], [1] * KEEP_RUNS)
 
+    def test_reset(self):
+        from pls_run.timings import estimate, record
+
+        p = Project({"pls.yml": "tasks: {}\n"})
+        self.addCleanup(p.close)
+        for k in ["test", "test --fast", "typecheck"]:
+            record(p.dir, k, 5)
+        self.assertEqual(p.pls("timings", "--reset", "--min", "5").returncode, 2)
+        self.assertIsNotNone(estimate(p.dir, "test"))  # refused: nothing lost
+        r = p.pls("timings", "--reset", "test")
+        self.assertIn("reset timings of 2 task(s): test, test --fast", r.stderr)
+        self.assertIsNone(estimate(p.dir, "test --fast"))
+        self.assertIsNotNone(estimate(p.dir, "typecheck"))
+        self.assertIn("nothing to reset (no task starts with test)",
+                      p.pls("timings", "--reset", "test").stderr)
+        self.assertIn("reset timings of 1 task(s)", p.pls("timings", "--reset").stderr)
+        self.assertIsNone(estimate(p.dir, "typecheck"))
+
     def test_first_format_still_read(self):
         from pls_run.state import write_json
         from pls_run.timings import estimate, record

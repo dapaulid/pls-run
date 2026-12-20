@@ -32,20 +32,23 @@ def builtin_tasks() -> list[Task]:
         Task(name="release", origin=BUILTIN, action=_release,
              desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)"),
         Task(name="timings", origin=BUILTIN, action=timings, summary=False,
-             desc="slowest tasks from earlier runs ([N] [TASK] [--min SECONDS], default 10 over 1 s)"),
+             desc="slowest tasks from earlier runs ([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])"),
     ]
 
 
 def timings(config: Config, ui: Ui, args: list[str]) -> int:
-    from .timings import table  # lazy: only needed here
+    from .timings import reset, table  # lazy: only needed here
 
-    limit, prefix, min_seconds = 10, "", 1.0
+    usage = "usage: [N] [TASK] [--min SECONDS], or --reset [TASK]"
+    limit, prefix, min_seconds, resetting = None, "", None, False
     rest = list(args)
     while rest:
         arg = rest.pop(0)
         try:
             if arg == "--min":
                 min_seconds = float(rest.pop(0))
+            elif arg == "--reset":
+                resetting = True
             elif arg.isdigit():
                 limit = int(arg)
             elif not arg.startswith("-") and not prefix:
@@ -53,8 +56,28 @@ def timings(config: Config, ui: Ui, args: list[str]) -> int:
             else:
                 raise ValueError
         except (ValueError, IndexError):
-            ui.line(ui.paint(f"pls timings: unexpected {arg} (usage: [N] [TASK] [--min SECONDS])", RED))
+            ui.line(ui.paint(f"pls timings: unexpected {arg} ({usage})", RED))
             return 2
+    if resetting:
+        if limit is not None or min_seconds is not None:
+            # "--reset --min 5" could mean "only the slow ones"; better refuse
+            # than forget more than meant.
+            ui.line(ui.paint(f"pls timings: --reset takes only a task name ({usage})", RED))
+            return 2
+        try:
+            gone = reset(config.root, prefix)
+        except OSError as e:
+            ui.line(ui.paint(f"pls timings: could not write: {e}", RED))
+            return 1
+        if not gone:
+            ui.line(ui.paint("nothing to reset" + (f" (no task starts with {prefix})" if prefix else ""), DIM))
+        elif prefix:
+            ui.line(f"reset timings of {len(gone)} task(s): {', '.join(gone)}")
+        else:
+            ui.line(f"reset timings of {len(gone)} task(s)")
+        return 0
+    limit = 10 if limit is None else limit
+    min_seconds = 1.0 if min_seconds is None else min_seconds
     rows, below = table(config.root, prefix, min_seconds)
     shown, beyond = rows[:limit], rows[limit:]
     if shown:

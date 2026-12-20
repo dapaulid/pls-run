@@ -63,6 +63,20 @@ def record(root: str, k: str, seconds: float):
         pass  # only a nicer status line is lost
 
 
+def reset(root: str, prefix: str = "") -> list[str]:
+    """Forget the runs of all keys starting with `prefix`; returns those keys.
+    Useful after making a task faster: the bar follows within 3 runs anyway,
+    but the 20 runs behind `pls timings` would mix old and new times.
+    Raises OSError: unlike after a run, here the user asked for the write."""
+    data = read_json(root, TIMINGS_FILE)
+    gone = [k for k in data if k.startswith(prefix)]
+    if gone:
+        for k in gone:
+            del data[k]
+        write_json(root, TIMINGS_FILE, data)
+    return gone
+
+
 def table(root: str, prefix: str = "",
           min_seconds: float = 1.0) -> tuple[list[tuple[float, list[str]]], int]:
     """Rows for `pls timings` as (median, cells), slowest first, and how many were left
