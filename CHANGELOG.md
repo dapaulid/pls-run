@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pls release` pushes quietly: one line instead of git's progress output (errors and prompts still show)
+
 ## 0.1.1 – Colors in cmd.exe
 
 - Fix: colors in cmd.exe after git ran (showed as ←[32m)

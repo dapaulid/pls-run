@@ -102,18 +102,22 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
         return 1
 
     message = section.heading + (f"\n\n{section.body}" if section.body else "")
-    # Not captured: git may ask for a GPG passphrase or credentials.
+    # Not captured: git may ask for a GPG passphrase or credentials. --quiet
+    # drops progress and the list of refs, but errors and questions still show.
     if _git_live(config, "tag", "-a", section.tag, "-m", message) != 0:
         ui.line(ui.paint(f"pls release: could not create tag {section.tag}", RED))
         return 1
-    push = _git_live(config, "push", "--atomic", REMOTE,
+    ui.status(f"… pushing {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
+    push = _git_live(config, "push", "--quiet", "--atomic", REMOTE,
                      MAIN, section.tag, f"{MAIN}:refs/heads/{RELEASE_BRANCH}")
+    ui.clear_status()
     if push != 0:
         _git(config, "tag", "-d", section.tag)  # so that a second try starts clean
         ui.line(ui.paint(
             f"pls release: push failed, nothing changed on {REMOTE} "
             f"(local tag {section.tag} removed again)", RED))
         return push
+    ui.line(f"pushed {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
     ui.line(ui.paint(f"released {section.heading}", GREEN, BOLD))
     return 0
 
