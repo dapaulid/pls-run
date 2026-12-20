@@ -1,0 +1,32 @@
+# CLAUDE.md
+
+pls (package `pls-run`): a small task runner in Python. Reads `pls.yml`, runs tasks, buffers output and shows it only on failure, prints a summary with time. User docs in `README.md`, design decisions and rejected alternatives in `docs/decisions.md`.
+
+How Dani and Claude work together is in Dani's private repo `claude-collaboration` (loaded via `~/.claude/CLAUDE.md`). Everything in this repo is English.
+
+## Commands
+
+```bash
+python -m unittest discover -s tests          # all tests (about 3 s)
+PYTHONPATH=src python -m pls_run [args]       # run from source without installing
+uv tool install --editable .                  # install pls and pls-run from this folder
+```
+
+## Layout
+
+| File | What |
+|---|---|
+| `src/pls_run/cli.py` | command line; options before the task name, everything after goes to the task |
+| `src/pls_run/config.py` | loads and strictly validates `pls.yml` (includes, unknown/duplicate keys, YAML traps) |
+| `src/pls_run/runner.py` | dependency order, running commands, buffering, failure output, summary |
+| `src/pls_run/cache.py` | fingerprints for `sources`/`outputs`, state in `.pls/` |
+| `src/pls_run/commands.py` | splits a command line (whitespace and quotes, no escapes, same on every OS) |
+| `src/pls_run/ui.py` | colors, symbols, status line, UTF-8 when piped |
+| `tests/test_pls.py` | end-to-end tests: temp project, runs `python -m pls_run` |
+
+## Rules
+
+* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily.
+* Only dependency is PyYAML. Python 3.10 or newer.
+* Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).
+* New keys in `pls.yml` need validation in `config.py`, a test, and a row in the README table.

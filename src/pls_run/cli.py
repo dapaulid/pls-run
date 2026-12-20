@@ -1,0 +1,86 @@
+"""Command line: pls [options] [task [args...]]
+
+Options go before the task name; everything after it belongs to the task,
+so `pls simulate --map 7` passes `--map 7` on without a `--`.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+from . import __version__
+from .config import FILENAME, ConfigError, find, load, suggest
+from .runner import Runner
+from .ui import BOLD, DIM, RED, Ui, utf8_when_piped
+
+USAGE = f"""usage: pls [options] [task [args...]]
+
+Runs a task from {FILENAME} (searched in this directory and its parents).
+Without a task, lists all tasks.
+
+options:
+  -v, --verbose   show all output live (normally only shown on failure)
+  -f, --force     run even if the task is up to date
+  -l, --list      list tasks
+  -V, --version   show the version
+  -h, --help      show this help
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    utf8_when_piped(sys.stdout)
+    ui = Ui()
+
+    verbose = force = False
+    i = 0
+    while i < len(argv) and argv[i].startswith("-"):
+        opt = argv[i]
+        if opt in ("-v", "--verbose"):
+            verbose = True
+        elif opt in ("-f", "--force"):
+            force = True
+        elif opt in ("-l", "--list"):
+            pass  # listing is what happens without a task anyway
+        elif opt in ("-V", "--version"):
+            print(f"pls {__version__}")
+            return 0
+        elif opt in ("-h", "--help"):
+            print(USAGE, end="")
+            return 0
+        else:
+            ui.line(ui.paint(f"pls: unknown option {opt}", RED) + " (see pls -h)")
+            return 2
+        i += 1
+    task_name = argv[i] if i < len(argv) else None
+    args = argv[i + 1:]
+
+    path = find(os.getcwd())
+    if path is None:
+        ui.line(ui.paint(f"pls: no {FILENAME} here or in any parent directory", RED))
+        return 2
+    try:
+        config = load(path)
+        if task_name is None:
+            show_list(config, path)
+            return 0
+        if task_name not in config.tasks:
+            ui.line(ui.paint(f"pls: no task '{task_name}'", RED)
+                    + suggest(task_name, config.tasks) + " (pls lists all)")
+            return 2
+        return Runner(config, ui, verbose=verbose, force=force).run(task_name, args)
+    except ConfigError as e:
+        ui.line(ui.paint(f"pls: {e}", RED))
+        return 2
+
+
+def show_list(config, path: str):
+    ui = Ui(sys.stdout)
+    own = os.path.basename(path)
+    width = max((len(n) for n in config.tasks), default=0)
+    print(f"Tasks in {os.path.relpath(path).replace(os.sep, '/')}:")
+    for name, task in config.tasks.items():
+        origin = "" if task.origin == own else ui.paint(f"  ({task.origin})", DIM)
+        print(f"  {ui.paint(name.ljust(width), BOLD)}  {task.desc}{origin}")
+    print(ui.paint("\nRun one with: pls <task> [args...]", DIM))

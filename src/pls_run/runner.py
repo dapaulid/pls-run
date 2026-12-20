@@ -1,0 +1,207 @@
+"""Running tasks: dependencies, buffered output, summary."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass
+
+from . import commands
+from .cache import Cache, fingerprint, state_dir
+from .config import Config, ConfigError, Task
+from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, duration
+
+TAIL_LINES = 50  # lines of output shown when a command fails
+INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
+
+
+@dataclass
+class Outcome:
+    ok: bool
+    code: int = 0
+    seconds: float = 0.0
+    skipped: bool = False  # up to date
+
+
+class Interrupted(Exception):
+    pass
+
+
+def plan(config: Config, name: str) -> list[Task]:
+    """The task and its dependencies, each once, dependencies first."""
+    order: list[Task] = []
+    done: set[str] = set()
+
+    def visit(n: str, path: list[str]):
+        if n in done:
+            return
+        if n in path:
+            raise ConfigError("dependency cycle: " + " -> ".join(path + [n]))
+        task = config.tasks[n]
+        for dep in task.deps:
+            visit(dep, path + [n])
+        done.add(n)
+        order.append(task)
+
+    visit(name, [])
+    return order
+
+
+class Runner:
+    def __init__(self, config: Config, ui: Ui, verbose=False, force=False):
+        self.config = config
+        self.ui = ui
+        self.verbose = verbose
+        self.force = force
+        self.cache = Cache(config.root)
+
+    def run(self, name: str, args: list[str]) -> int:
+        tasks = plan(self.config, name)
+        start = time.perf_counter()
+        several = len(tasks) > 1
+        for task in tasks:
+            extra = args if task.name == name else []
+            try:
+                outcome = self._run_task(task, extra)
+            except Interrupted:
+                self.ui.line(self.ui.paint(f"{self.ui.fail} {task.name} interrupted", RED, BOLD))
+                return INTERRUPTED
+            if several and (task.commands or not outcome.ok):
+                self._task_line(task, outcome)
+            if not outcome.ok:
+                total = time.perf_counter() - start
+                self.ui.line(self.ui.paint(
+                    f"{self.ui.fail} {name} FAILED (took {duration(total)})", RED, BOLD))
+                return outcome.code or 1
+        total = time.perf_counter() - start
+        if not several and outcome.skipped:
+            self.ui.line(self.ui.paint(f"{self.ui.ok} {name} is up to date", GREEN))
+        else:
+            self.ui.line(self.ui.paint(
+                f"{self.ui.ok} {name} succeeded (took {duration(total)})", GREEN))
+        return 0
+
+    def _task_line(self, task: Task, outcome: Outcome):
+        ui = self.ui
+        if outcome.skipped:
+            ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint('up to date', DIM)}")
+        elif outcome.ok:
+            ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}")
+        else:
+            ui.line(f"  {ui.paint(ui.fail, RED)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}")
+
+    # --- one task -----------------------------------------------------------
+
+    def _run_task(self, task: Task, args: list[str]) -> Outcome:
+        if not task.commands:
+            return Outcome(ok=True)
+        # Extra arguments change the result, so such runs never use the cache.
+        use_cache = bool(task.sources) and not args
+        fp = fingerprint(task, self.config.root) if use_cache else ""
+        if use_cache and not self.force and self.cache.up_to_date(task, fp):
+            return Outcome(ok=True, skipped=True)
+
+        live = self.verbose or task.output == "live"
+        log_path = os.path.join(state_dir(self.config.root), "logs", f"{task.name}.log")
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        start = time.perf_counter()
+        with open(log_path, "wb") as log:
+            for i, line in enumerate(task.commands):
+                extra = args if i == len(task.commands) - 1 else []
+                log.write(f"$ {line}{' ' + ' '.join(extra) if extra else ''}\n".encode())
+                log.flush()
+                code, output = self._run_command(task, line, extra, live, log, start)
+                if code != 0:
+                    seconds = time.perf_counter() - start
+                    if use_cache:
+                        self.cache.forget(task)
+                    if not live:
+                        self._show_failure(task, line, output, log_path)
+                    return Outcome(ok=False, code=code, seconds=seconds)
+        if use_cache:
+            self.cache.remember(task, fp)
+        return Outcome(ok=True, seconds=time.perf_counter() - start)
+
+    def _command(self, task: Task, line: str, extra: list[str]):
+        """What to hand to subprocess: a shell string or an argument list."""
+        if task.shell:
+            return (line + " " + commands.quote_for_shell(extra)) if extra else line
+        argv = commands.split(line) + extra
+        exe = shutil.which(argv[0])
+        if exe is None:
+            return None
+        return [exe] + argv[1:]
+
+    def _run_command(self, task, line, extra, live, log, start) -> tuple[int, bytes]:
+        cmd = self._command(task, line, extra)
+        if cmd is None:
+            message = f"command not found: {commands.split(line)[0]}\n".encode()
+            log.write(message)
+            return 127, message
+        root = self.config.root
+        if live:
+            self.ui.clear_status()
+            proc = subprocess.Popen(cmd, cwd=root, shell=task.shell)
+            return self._wait(proc), b""
+
+        proc = subprocess.Popen(
+            cmd, cwd=root, shell=task.shell,
+            stdin=subprocess.DEVNULL,  # buffered tasks cannot ask questions
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        chunks: list[bytes] = []
+
+        def read():
+            fd = proc.stdout.fileno()
+            while True:
+                data = os.read(fd, 65536)
+                if not data:
+                    break
+                chunks.append(data)
+                log.write(data)
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        try:
+            while reader.is_alive():
+                self.ui.status(self.ui.paint(
+                    f"… {task.name}  {duration(time.perf_counter() - start)}  {line}", DIM))
+                reader.join(0.1)  # returns at once when the output ends
+        except KeyboardInterrupt:
+            self._stop(proc)
+            raise Interrupted() from None
+        self.ui.clear_status()
+        return self._wait(proc), b"".join(chunks)
+
+    def _wait(self, proc) -> int:
+        try:
+            return proc.wait()
+        except KeyboardInterrupt:
+            self._stop(proc)
+            raise Interrupted() from None
+
+    @staticmethod
+    def _stop(proc):
+        # Ctrl+C reaches the child too (same console); give it a moment.
+        try:
+            proc.wait(timeout=3)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            proc.kill()
+            proc.wait()
+
+    def _show_failure(self, task: Task, line: str, output: bytes, log_path: str):
+        ui = self.ui
+        lines = output.decode("utf-8", errors="replace").splitlines()
+        shown = lines[-TAIL_LINES:]
+        rel_log = os.path.relpath(log_path, os.getcwd()).replace(os.sep, "/")
+        header = f"── {task.name}: {line}"
+        if len(lines) > len(shown):
+            header += f"  (last {len(shown)} of {len(lines)} lines, all in {rel_log})"
+        ui.line(ui.paint(header, YELLOW))
+        sys.stdout.write("\n".join(shown) + ("\n" if shown else ""))
+        sys.stdout.flush()
+        ui.line(ui.paint(f"── log: {rel_log}", YELLOW))

@@ -1,0 +1,117 @@
+# pls
+
+A small, fast task runner. Quiet when things work, loud when they fail.
+
+```
+$ pls check
+  ✓ typecheck  351 ms
+  ✓ test  14.4 s
+✓ check succeeded (took 14.8 s)
+```
+
+When a command fails, pls shows its last 50 lines of output and where the full log is:
+
+```
+$ pls typecheck
+── typecheck: node node_modules/typescript/bin/tsc --noEmit
+src/version.ts(20,14): error TS2322: Type 'string' is not assignable to type 'number'.
+── log: .pls/logs/typecheck.log
+✗ typecheck FAILED (took 250 ms)
+```
+
+## Why
+
+* **Same commands in every project**, whatever the language: `pls test`, `pls check`, `pls release`.
+* **Less noise:** output is buffered and only shown on failure. You keep the overview, and an AI assistant reading the terminal saves tokens.
+* **Fast:** about 200 ms per call on Windows, compared to about 1 s for `npm run`.
+* **No `--`:** `pls simulate --map 7` passes `--map 7` on to the task.
+* **Skips work:** a task with `sources` only runs when they changed.
+
+## Install
+
+```bash
+uv tool install git+https://github.com/dapaulid/pls-run   # or: pipx install git+...
+```
+
+This installs two commands, `pls` and `pls-run`. They are identical. Use `pls-run` if another `pls` is on your PATH.
+
+For development: `uv tool install --editable .` in this folder.
+
+## pls.yml
+
+pls looks for `pls.yml` in the current directory and its parents. Tasks run in the directory of that file.
+
+```yaml
+include: [pls-common.yml]        # shared tasks; a task of the same name here wins
+
+tasks:
+  build:
+    desc: build dist/index.html
+    run: 'node scripts/build.mjs'
+    sources: [src/**, public/**]  # skip when unchanged...
+    outputs: [dist/index.html]    # ...and the output still exists
+
+  test:
+    desc: all checks
+    run: |
+      node scripts/run-ts.mjs scripts/checks.ts
+      node scripts/run-ts.mjs scripts/regression.ts
+
+  check:
+    desc: typecheck + test
+    deps: [typecheck, test]
+
+  simulate:
+    desc: computer against computer
+    run: 'node scripts/run-ts.mjs scripts/simulate.ts'
+    output: live
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `desc` | shown by `pls` (the task list) | empty |
+| `run` | commands, one per line; empty lines and `#` lines are skipped; stops at the first failure | none |
+| `deps` | tasks to run first, in order, each at most once | none |
+| `output` | `on-error`: buffer and show only on failure; `live`: show as it happens (for tasks whose output *is* the result) | `on-error` |
+| `shell` | `true`: run each line through the system shell (`cmd` on Windows, `sh` elsewhere) for pipes and the like | `false` |
+| `sources` | glob patterns (`**` = any depth); the task is skipped if none of them changed since the last successful run | none |
+| `outputs` | glob patterns that must exist for the task to count as up to date | none |
+
+A task needs `run` or `deps` (or both).
+
+### Writing `run`
+
+Use exactly two forms. They avoid YAML's traps (a ` #` silently starts a comment, `: ` breaks the line, `\` escapes in double quotes):
+
+* one command: `run: '...'` in **single** quotes (write a `'` inside as `''`),
+* several commands: `run: |` followed by indented lines, taken literally.
+
+Inside a command, `"..."` or `'...'` groups words into one argument. There are no escape characters, so Windows paths work as they are.
+
+### Arguments
+
+Everything after the task name goes to the last command of that task: `pls view --map 7` runs `node scripts/run-ts.mjs scripts/view.ts --map 7`. Runs with arguments never use the cache.
+
+## Command line
+
+```
+pls                 list tasks
+pls TASK [ARGS...]  run a task
+pls -v TASK         show all output live
+pls -f TASK         run even if up to date
+pls -h              help
+```
+
+Exit code: that of the failing command, 2 for errors in `pls.yml`, 130 after Ctrl+C.
+
+pls keeps its state in `.pls/` (logs, cache) and puts a `.gitignore` there, so git ignores it without changes to your project.
+
+Colors: off when output is piped, on with `FORCE_COLOR` or in GitHub Actions, never with `NO_COLOR`.
+
+## Development
+
+```bash
+python -m unittest discover -s tests
+```
+
+Design decisions and what we rejected: [docs/decisions.md](docs/decisions.md).

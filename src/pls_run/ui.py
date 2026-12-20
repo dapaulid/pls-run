@@ -1,0 +1,109 @@
+"""Terminal output: colors, symbols, the live status line."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+
+GREEN, RED, YELLOW, DIM, BOLD, RESET = "32", "31", "33", "2", "1", "0"
+
+
+def _enable_windows_ansi(stream) -> bool:
+    """Windows consoles need a flag before they interpret ANSI colors."""
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        import msvcrt
+
+        kernel32 = ctypes.windll.kernel32
+        handle = msvcrt.get_osfhandle(stream.fileno())
+        mode = ctypes.c_uint32()
+        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            return False
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+        return bool(kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+    except Exception:
+        return False
+
+
+class Ui:
+    def __init__(self, stream=None):
+        self.out = stream or sys.stderr
+        utf8_when_piped(self.out)
+        self.tty = _isatty(self.out)
+        self.color = self._want_color()
+        self.ok, self.fail = self._symbols()
+        self._status_shown = False
+
+    def _want_color(self) -> bool:
+        if os.environ.get("NO_COLOR"):
+            return False
+        if os.environ.get("FORCE_COLOR") or os.environ.get("GITHUB_ACTIONS"):
+            _enable_windows_ansi(self.out)
+            return True
+        return self.tty and _enable_windows_ansi(self.out)
+
+    def _symbols(self):
+        try:
+            "✓✗".encode(self.out.encoding or "ascii")
+            return "✓", "✗"
+        except (UnicodeEncodeError, LookupError):
+            return "OK", "X"
+
+    def paint(self, text: str, *codes: str) -> str:
+        if not self.color or not codes:
+            return text
+        return f"\033[{';'.join(codes)}m{text}\033[0m"
+
+    def line(self, text: str = ""):
+        self.clear_status()
+        self.out.write(text + "\n")
+        self.out.flush()
+
+    def status(self, text: str):
+        """A single line that is overwritten in place (only on a terminal)."""
+        if not self.tty:
+            return
+        width = shutil.get_terminal_size((80, 20)).columns - 1
+        if len(text) > width:
+            text = text[: width - 1] + "…"
+        self.out.write("\r\033[K" + text)
+        self.out.flush()
+        self._status_shown = True
+
+    def clear_status(self):
+        if self._status_shown:
+            self.out.write("\r\033[K")
+            self.out.flush()
+            self._status_shown = False
+
+
+def utf8_when_piped(stream):
+    """Piped output is read by tools that expect UTF-8 (Git Bash, CI, Claude);
+    Python on Windows would use the ANSI code page there. A real console
+    gets Unicode from Python anyway. Never crash on an unknown character."""
+    try:
+        if _isatty(stream):
+            stream.reconfigure(errors="replace")
+        else:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+
+def _isatty(stream) -> bool:
+    try:
+        return stream.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def duration(seconds: float) -> str:
+    if seconds < 1:
+        return f"{seconds * 1000:.0f} ms"
+    if seconds < 60:
+        return f"{seconds:.1f} s"
+    minutes, rest = divmod(int(round(seconds)), 60)
+    return f"{minutes}:{rest:02d} min"
