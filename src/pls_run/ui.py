@@ -2,11 +2,38 @@
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import sys
 
 GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
+BAR_WIDTH = 20
+
+def clip(text: str, width: int) -> str:
+    """Cut to `width` visible characters. Color codes (ESC [ ... m) take no
+    room and must not be cut in half, so we step over them. By hand rather
+    than with `re`, which would add 11 ms to every start."""
+    pieces = []  # (is_code, text)
+    i = 0
+    while i < len(text):
+        if text.startswith("\033[", i):
+            end = text.find("m", i) + 1 or len(text)
+            pieces.append((True, text[i:end]))
+        else:
+            end = text.find("\033[", i)
+            end = len(text) if end < 0 else end
+            pieces.append((False, text[i:end]))
+        i = end
+    if sum(len(t) for code, t in pieces if not code) <= width:
+        return text
+    out, room = [], width - 1  # one for the "…"
+    for code, t in pieces:
+        if not code:
+            t = t[:room]
+            room -= len(t)
+        out.append(t)
+    return "".join(out) + "…" + ("\033[0m" if "\033[" in text else "")
 
 
 def _enable_windows_ansi(stream) -> bool:
@@ -35,6 +62,7 @@ class Ui:
         self.tty = _isatty(self.out)
         self.color = self._want_color()
         self.ok, self.fail, self.warn = self._symbols()
+        self.full, self.empty = self._bar_chars()
         self._status_shown = False
 
     def _want_color(self) -> bool:
@@ -54,6 +82,38 @@ class Ui:
             return "✓", "✗", warn
         except (UnicodeEncodeError, LookupError):
             return "OK", "X", "!"
+
+    def _bar_chars(self):
+        # A thin line, Dani's choice (20.12.2026): full blocks showed a black
+        # seam where the filled part meets the empty one. Without colors both
+        # parts need their own character.
+        try:
+            "━─".encode(self.out.encoding or "ascii")
+            return "━", ("━" if self.color else "─")
+        except (UnicodeEncodeError, LookupError):
+            return "#", "-"
+
+    def progress(self, elapsed: float, expected: float | None) -> str:
+        """`━━━━━━━━━━━━──────── 56%  ETA 5.8 s`, or only the elapsed time when
+        there is no earlier run. The bar comes first so that it stays in place
+        while the numbers change width. The remaining time is what an impatient
+        user wants to know (Dani). Never above 99% while running: under load
+        (say another Claude at work) runs take 3 to 5 times as long."""
+        # Every variant is padded to a fixed width, so that the command after
+        # it does not move when a number gains a digit (Dani). Only the switch
+        # to "longer than usual" moves it, once.
+        if not expected:
+            return duration(elapsed).ljust(len("59:59 min"))
+        frac = min(elapsed / expected, 0.99)
+        filled = int(BAR_WIDTH * frac)
+        bar = (self.paint(self.full * filled, CYAN)
+               + self.paint(self.empty * (BAR_WIDTH - filled), DIM))
+        if elapsed > expected:
+            rest = f"longer than usual, {whole_seconds(elapsed)} so far"
+            rest = rest.ljust(len("longer than usual, 59:59 min so far"))
+        else:
+            rest = f"ETA {whole_seconds(expected - elapsed)}".ljust(len("ETA 59:59 min"))
+        return f"{bar} {int(100 * frac):>2}%  {rest}"
 
     def paint(self, text: str, *codes: str) -> str:
         if not self.color or not codes:
@@ -78,9 +138,7 @@ class Ui:
         if not self.tty:
             return
         width = shutil.get_terminal_size((80, 20)).columns - 1
-        if len(text) > width:
-            text = text[: width - 1] + "…"
-        self._write("\r\033[K" + text)
+        self._write("\r\033[K" + clip(text, width))
         self._status_shown = True
 
     def clear_status(self):
@@ -127,6 +185,13 @@ def _isatty(stream) -> bool:
         return stream.isatty()
     except (AttributeError, ValueError):
         return False
+
+
+def whole_seconds(seconds: float) -> str:
+    """For times that change while you watch: tenths flicker too much (Dani).
+    Rounded up, so that a running task never shows 0 s left."""
+    s = max(1, math.ceil(seconds))
+    return f"{s} s" if s < 60 else f"{s // 60}:{s % 60:02d} min"
 
 
 def duration(seconds: float) -> str:

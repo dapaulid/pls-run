@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from . import commands
+from . import commands, timings
 from .cache import Cache, fingerprint
 from .config import Config, ConfigError, Task
 from .state import state_dir
@@ -123,7 +123,10 @@ class Runner:
             return Outcome(ok=True, skipped=True)
 
         live = self.verbose or task.output == "live"
-        log_path = os.path.join(state_dir(self.config.root), "logs", f"{task.name}.log")
+        root = self.config.root
+        timing_key = timings.key(task.name, args)
+        expected = None if live else timings.estimate(root, timing_key)
+        log_path = os.path.join(state_dir(root), "logs", f"{task.name}.log")
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         start = time.perf_counter()
         with open(log_path, "wb") as log:
@@ -131,7 +134,7 @@ class Runner:
                 extra = args if i == len(task.commands) - 1 else []
                 log.write(f"$ {line}{' ' + ' '.join(extra) if extra else ''}\n".encode())
                 log.flush()
-                code, output = self._run_command(task, line, extra, live, log, start)
+                code, output = self._run_command(task, line, extra, live, log, start, expected)
                 if code != 0:
                     seconds = time.perf_counter() - start
                     if use_cache:
@@ -139,9 +142,13 @@ class Runner:
                     if not live:
                         self._show_failure(task, line, output, log_path)
                     return Outcome(ok=False, code=code, seconds=seconds)
+        seconds = time.perf_counter() - start
         if use_cache:
             self.cache.remember(task, fp)
-        return Outcome(ok=True, seconds=time.perf_counter() - start)
+        # Only successful runs: a failure often stops early and would make
+        # the next estimate too short.
+        timings.record(root, timing_key, seconds)
+        return Outcome(ok=True, seconds=seconds)
 
     def _command(self, task: Task, line: str, extra: list[str]):
         """What to hand to subprocess: a shell string or an argument list."""
@@ -153,7 +160,7 @@ class Runner:
             return None
         return [exe] + argv[1:]
 
-    def _run_command(self, task, line, extra, live, log, start) -> tuple[int, bytes]:
+    def _run_command(self, task, line, extra, live, log, start, expected) -> tuple[int, bytes]:
         cmd = self._command(task, line, extra)
         if cmd is None:
             message = f"command not found: {commands.split(line)[0]}\n".encode()
@@ -185,8 +192,9 @@ class Runner:
         reader.start()
         try:
             while reader.is_alive():
-                self.ui.status(self.ui.paint(
-                    f"… {task.name}  {duration(time.perf_counter() - start)}  {line}", DIM))
+                ui = self.ui
+                progress = ui.progress(time.perf_counter() - start, expected)
+                ui.status(f"… {task.name}  {progress}  {ui.paint(line, DIM)}")
                 reader.join(0.1)  # returns at once when the output ends
         except KeyboardInterrupt:
             self._stop(proc)

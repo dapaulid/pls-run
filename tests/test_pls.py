@@ -468,6 +468,69 @@ class TaskCacheTest(unittest.TestCase):
         self.assertTrue(fresh.up_to_date(y, "fp-y"))
 
 
+class TimingsTest(unittest.TestCase):
+    """Earlier run times for the progress bar (.pls/timings.json)."""
+
+    def test_successful_runs_are_kept_per_arguments(self):
+        from pls_run.timings import estimate
+
+        p = Project({"pls.yml": """\
+            tasks:
+              ok:
+                run: 'PY -c pass'
+              bad:
+                run: 'PY -c "raise SystemExit(1)"'
+            """})
+        self.addCleanup(p.close)
+        self.assertIsNone(estimate(p.dir, "ok"))
+        p.pls("ok")
+        p.pls("ok", "--x", "1")
+        p.pls("bad")
+        self.assertIsNotNone(estimate(p.dir, "ok"))
+        self.assertIsNotNone(estimate(p.dir, "ok --x 1"))
+        self.assertIsNone(estimate(p.dir, "bad"))  # a failure is not a timing
+
+    def test_median_of_the_last_runs(self):
+        from pls_run.timings import KEEP_KEYS, KEEP_RUNS, estimate, record
+
+        p = Project({})
+        self.addCleanup(p.close)
+        for s in [100, 1, 2, 30, 3, 4]:  # 100 drops out, 30 is an outlier
+            record(p.dir, "t", s)
+        self.assertEqual(estimate(p.dir, "t"), 3)
+        self.assertEqual(KEEP_RUNS, 5)
+        for i in range(KEEP_KEYS):
+            record(p.dir, f"other {i}", 1)
+        self.assertIsNone(estimate(p.dir, "t"))  # the least recent key went first
+        self.assertEqual(estimate(p.dir, f"other {KEEP_KEYS - 1}"), 1)
+
+    def test_progress_text(self):
+        import io
+
+        from pls_run.ui import Ui
+
+        ui = Ui(io.StringIO())  # no UTF-8 and no colors there: the ASCII bar
+        # Fixed widths, so that the command after it does not move.
+        self.assertEqual(ui.progress(4.2, None), "4.2 s    ")
+        self.assertEqual(ui.progress(4.2, 10), "########------------ 42%  ETA 6 s      ")
+        self.assertEqual(ui.progress(0.5, 10), "#-------------------  5%  ETA 10 s     ")
+        self.assertEqual(ui.progress(9.9, 10), "###################- 99%  ETA 1 s      ")
+        self.assertEqual(ui.progress(12.3, 100), "##------------------ 12%  ETA 1:28 min ")
+        self.assertEqual(ui.progress(12.3, 10),
+                         "###################- 99%  longer than usual, 13 s so far     ")
+        widths = {len(ui.progress(e, 3600)) for e in [0.1, 3000, 3599]}
+        self.assertEqual(len(widths), 1)
+
+    def test_clip_counts_only_visible_characters(self):
+        from pls_run.ui import clip
+
+        red = "\033[31mabc\033[0m"
+        self.assertEqual(clip(red + "def", 6), red + "def")  # fits exactly
+        self.assertEqual(clip(red + "def", 5), red + "d…\033[0m")
+        self.assertEqual(clip(red + "def", 3), "\033[31mab\033[0m…\033[0m")
+        self.assertEqual(clip("abcdef", 4), "abc…")
+
+
 class ConfigCacheTest(unittest.TestCase):
     """The parsed pls.yml is kept in .pls/config.json (see config._ParseCache)."""
 

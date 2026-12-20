@@ -147,7 +147,7 @@ pls -h              help
 
 Exit code: that of the failing command, 2 for errors in `pls.yml`, 130 after Ctrl+C.
 
-pls keeps its state in `.pls/` (logs, task cache, and the parsed `pls.yml` so that an unchanged file starts faster) and puts a `.gitignore` there, so git ignores it without changes to your project.
+pls keeps its state in `.pls/` (logs, task cache, the parsed `pls.yml` so that an unchanged file starts faster, and earlier run times for the progress bar) and puts a `.gitignore` there, so git ignores it without changes to your project.
 
 Colors: off when output is piped, on with `FORCE_COLOR` or in GitHub Actions, never with `NO_COLOR`.
 
