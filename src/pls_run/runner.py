@@ -97,6 +97,10 @@ class Runner:
     # --- one task -----------------------------------------------------------
 
     def _run_task(self, task: Task, args: list[str]) -> Outcome:
+        if task.action is not None:
+            start = time.perf_counter()
+            code = task.action(self.config, self.ui, args)
+            return Outcome(ok=code == 0, code=code, seconds=time.perf_counter() - start)
         if not task.commands:
             return Outcome(ok=True)
         # Extra arguments change the result, so such runs never use the cache.

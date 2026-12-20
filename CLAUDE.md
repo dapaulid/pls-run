@@ -19,6 +19,7 @@ uv tool install --editable .                  # install pls and pls-run from thi
 | `src/pls_run/cli.py` | command line; options before the task name, everything after goes to the task |
 | `src/pls_run/config.py` | loads and strictly validates `pls.yml` (includes, unknown/duplicate keys, YAML traps) |
 | `src/pls_run/runner.py` | dependency order, running commands, buffering, failure output, summary |
+| `src/pls_run/builtins.py` | built-in tasks (`clean`, `clean-all`); convention: generated files go into `build/` |
 | `src/pls_run/cache.py` | fingerprints for `sources`/`outputs`, state in `.pls/` |
 | `src/pls_run/commands.py` | splits a command line (whitespace and quotes, no escapes, same on every OS) |
 | `src/pls_run/ui.py` | colors, symbols, status line, UTF-8 when piped |

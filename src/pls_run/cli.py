@@ -10,7 +10,7 @@ import os
 import sys
 
 from . import __version__
-from .config import FILENAME, ConfigError, find, load, suggest
+from .config import BUILTIN, FILENAME, ConfigError, find, load, suggest
 from .runner import Runner
 from .ui import BOLD, DIM, RED, Ui, utf8_when_piped
 
@@ -80,7 +80,10 @@ def show_list(config, path: str):
     own = os.path.basename(path)
     width = max((len(n) for n in config.tasks), default=0)
     print(f"Tasks in {os.path.relpath(path).replace(os.sep, '/')}:")
-    for name, task in config.tasks.items():
+    # Built-in tasks last: the project's own tasks matter more.
+    ordered = sorted(config.tasks.values(), key=lambda t: t.origin == BUILTIN)
+    for task in ordered:
+        name = task.name
         origin = "" if task.origin == own else ui.paint(f"  ({task.origin})", DIM)
         print(f"  {ui.paint(name.ljust(width), BOLD)}  {task.desc}{origin}")
     print(ui.paint("\nRun one with: pls <task> [args...]", DIM))

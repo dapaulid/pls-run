@@ -60,8 +60,20 @@ Not done (for now): the last line of output in the summary. In economy1267 the l
 
 Fingerprint = commands plus path, size and modification time of each source file. Up to date when the fingerprint matches the last successful run and every `outputs` pattern matches a file. A failure clears the entry. Size and mtime rather than content hashes, for speed; `pls -f` when in doubt.
 
+## Built-in tasks instead of a shared file
+
+First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collaboration repo, copied into each project. Rejected (20.12.2026): CI cannot read the private repo, and copies go stale. Since pls is our own tool, shared tasks are built in (`builtins.py`), updated with `uv tool upgrade pls-run`, and a project overrides one with a task of the same name.
+
+## clean and clean-all
+
+* Convention: everything generated goes into `build/`. So `clean` is just "delete build/", no list of paths per project.
+* `clean-all` for a fresh checkout is a separate task, not a flag, because it destroys much more (`node_modules/`, `.env`, local settings). It lists everything and asks; without a terminal it refuses unless `-y` is given.
+* `git clean -X` (ignored files only), not `-x`: untracked files that are not ignored are probably new work.
+* git does not list `.pls/` (its own `.gitignore` ignores itself), so `clean-all` removes it explicitly.
+* Names rejected: `pristine` (unclear), `reset` (means something else in git), `fresh` (not a verb like the others).
+
 ## Ideas (not done)
 
 * Startup: importing pls takes about 67 ms (measured with `python -X importtime`), of which yaml 22 ms and dataclasses 15 ms. Possible: cache the parsed `pls.yml` as JSON (skips yaml), plain classes instead of dataclasses.
 * Running deps in parallel.
-* Shared tasks (`clean`, `release`, `update-tools`) as `pls-common.yml` in claude-collaboration, copied into projects.
+* `release` as a built-in task (changelog, tag, release branch, push).

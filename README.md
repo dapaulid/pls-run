@@ -92,6 +92,19 @@ Inside a command, `"..."` or `'...'` groups words into one argument. There are n
 
 Everything after the task name goes to the last command of that task: `pls view --map 7` runs `node scripts/run-ts.mjs scripts/view.ts --map 7`. Runs with arguments never use the cache.
 
+## Built-in tasks
+
+Every project has these, without a line in `pls.yml`. A task of the same name in `pls.yml` replaces them.
+
+| Task | What it does |
+|---|---|
+| `clean` | deletes `build/` |
+| `clean-all` | deletes everything git ignores (`git clean -fdX`) plus `.pls/`, like a fresh checkout. Lists what it would remove and asks first; `-y` skips the question. Untracked files that git does not ignore stay: they are probably work in progress |
+
+**Convention:** everything a project generates goes into `build/`. That is why `clean` needs no configuration.
+
+`clean-all` also removes `node_modules/`, `.venv/`, `.env` and local settings, if they are ignored. Read the list before you say yes.
+
 ## Command line
 
 ```

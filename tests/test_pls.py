@@ -73,7 +73,7 @@ class PlsTest(unittest.TestCase):
             """})
         r = p.pls()
         self.assertEqual(r.returncode, 0)
-        self.assertIn("build  builds it", r.stdout)
+        self.assertRegex(r.stdout, r"build +builds it")
 
     def test_success_is_quiet_and_args_pass_through(self):
         p = self.project({"pls.yml": """
@@ -162,8 +162,8 @@ class PlsTest(unittest.TestCase):
                 """,
         })
         r = p.pls()
-        self.assertIn("hello  mine", r.stdout)
-        self.assertIn("clean  shared clean  (shared/common.yml)", r.stdout)
+        self.assertRegex(r.stdout, r"hello +mine")
+        self.assertRegex(r.stdout, r"clean +shared clean  \(shared/common.yml\)")
 
     def test_cache(self):
         p = self.project({
@@ -198,6 +198,55 @@ class PlsTest(unittest.TestCase):
         r = p.pls("biuld")
         self.assertEqual(r.returncode, 2)
         self.assertIn("did you mean 'build'", r.stderr)
+
+
+class BuiltinTest(unittest.TestCase):
+    def project(self, files: dict[str, str]) -> Project:
+        p = Project(files)
+        self.addCleanup(p.close)
+        return p
+
+    def test_clean(self):
+        p = self.project({"pls.yml": "tasks: {}\n", "build/sub/a.txt": "x", "keep.txt": "y"})
+        os.chmod(os.path.join(p.dir, "build", "sub", "a.txt"), 0o444)  # read-only
+        r = p.pls("clean")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(p.dir, "build")))
+        self.assertTrue(os.path.exists(os.path.join(p.dir, "keep.txt")))
+        self.assertIn("nothing to clean", p.pls("clean").stderr)
+
+    def test_listed_last_and_overridable(self):
+        p = self.project({"pls.yml": """
+            tasks:
+              clean:
+                desc: my own clean
+                run: 'PY -c pass'
+              zebra:
+                run: 'PY -c pass'
+            """})
+        out = p.pls().stdout
+        self.assertRegex(out, r"clean +my own clean\n")
+        self.assertLess(out.index("zebra"), out.index("clean-all"))
+        self.assertIn("(built-in)", out)
+
+    def test_clean_all(self):
+        p = self.project({
+            ".gitignore": "ignored.txt\nbuild/\n",
+            "pls.yml": "tasks: {}\n", "ignored.txt": "x", "build/out": "x", "work.txt": "x",
+        })
+        git = ["git", "-c", "init.defaultBranch=main"]
+        subprocess.run([*git, "init", "-q"], cwd=p.dir, check=True)
+        r = p.pls("clean-all")  # no terminal: refuses without -y
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("ignored.txt", r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(p.dir, "ignored.txt")))
+        r = p.pls("clean-all", "-y")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(p.dir, "ignored.txt")))
+        self.assertFalse(os.path.exists(os.path.join(p.dir, "build")))
+        self.assertTrue(os.path.exists(os.path.join(p.dir, "work.txt")))  # untracked, not ignored
+        self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls")))
+        self.assertIn("nothing to remove", p.pls("clean-all").stderr)
 
 
 class ConfigTest(unittest.TestCase):

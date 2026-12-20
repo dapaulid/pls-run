@@ -10,6 +10,7 @@ from __future__ import annotations
 import difflib
 import os
 from dataclasses import dataclass, field
+from typing import Callable
 
 import yaml
 
@@ -37,6 +38,12 @@ class Task:
     shell: bool = False
     sources: list[str] = field(default_factory=list)
     outputs: list[str] = field(default_factory=list)
+    # Built-in tasks run Python code instead of commands:
+    # action(config, ui, args) -> exit code.
+    action: Callable | None = None
+
+
+BUILTIN = "built-in"  # origin of built-in tasks
 
 
 @dataclass
@@ -61,7 +68,10 @@ def find(start: str) -> str | None:
 
 def load(path: str) -> Config:
     root = os.path.dirname(os.path.abspath(path))
-    tasks: dict[str, Task] = {}
+    from .builtins import builtin_tasks  # lazy: avoids an import cycle
+
+    # Built-in tasks first, so that included files and pls.yml override them.
+    tasks: dict[str, Task] = {t.name: t for t in builtin_tasks()}
     _load_file(os.path.abspath(path), root, tasks, stack=[])
     for task in tasks.values():
         for dep in task.deps:
@@ -132,6 +142,7 @@ def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str]):
         raise ConfigError(f"{shown}: 'tasks' must be a mapping of task names")
     for name, raw in raw_tasks.items():
         task = _parse_task(name, raw, shown)
+        tasks.pop(task.name, None)  # an override takes the position in this file
         tasks[task.name] = task
 
 
