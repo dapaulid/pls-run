@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Summary lines end with date and time, details in gray: `✓ check succeeded (took 9.8 s, ended 2026-12-20 15:42:07)`
+- Ctrl+C shows `⚠ test interrupted (after 61.0 s, ...)` in yellow instead of a red failure
+- Built-in tasks have cyan names in the task list
 - Fix: `pls install` in pls-run itself broke the installed pls on Windows; now it says to run `uv tool install --editable .` instead
 
 ## 0.2.0 – pls install, faster start

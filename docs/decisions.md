@@ -53,7 +53,7 @@ YAML's traps are handled by convention and checks:
 ## Output
 
 * Default `on-error`: buffer, show a live status line with time (on a terminal only), on failure the last 50 lines of the failing command, full log in `.pls/logs/<task>.log`.
-* Always a summary: `✓ check succeeded (took 9.8 s)` or `✗ test FAILED`.
+* Always a summary: `✓ check succeeded (took 9.8 s, ended 2026-12-20 15:42:07)`, `✗ test FAILED (after ...)`, `⚠ test interrupted (after ...)` (yellow: Ctrl+C is not a failure), `✓ test is up to date (checked ...)`. The result is colored, the details in parentheses gray, so they do not distract from it. Date and time (ISO) since 20.12.2026, Dani's wish, so that Claude, who has no clock, always knows when it was. "ended" rather than "on": a bare time after the duration could be read as the start. "took" for success, "after" for failure and interruption (they did not get done). In the task list, built-in tasks have cyan names; the gray "(built-in)" stays for output without colors.
 * Output that goes to a pipe is UTF-8 (Python on Windows would write in the ANSI code page, which turned `✓` into `?`).
 
 Not done (for now): the last line of output in the summary. In economy1267 the last line is a timestamp from `run-ts.mjs`, so it would add nothing.

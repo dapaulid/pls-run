@@ -19,6 +19,9 @@ sys.path.insert(0, SRC)
 from pls_run import commands  # noqa: E402
 from pls_run.config import ConfigError, load  # noqa: E402
 
+# Date and time at the end of every summary line.
+TIMESTAMP = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
+
 # Commands in the tests use this Python, quoted so spaces in its path work.
 PY = '"' + sys.executable.replace("\\", "/") + '"'
 
@@ -41,6 +44,9 @@ class Project:
         return subprocess.run(
             [sys.executable, "-m", "pls_run", *args], cwd=self.dir, env=env,
             capture_output=True, text=True, encoding="utf-8",
+            # Never a console as stdin: in a terminal (python -m unittest,
+            # pls -v test) clean-all would ask, invisibly, and wait forever.
+            stdin=subprocess.DEVNULL,
         )
 
     def close(self):
@@ -84,7 +90,7 @@ class PlsTest(unittest.TestCase):
         r = p.pls("echo", "--map", "7")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("--map", r.stdout)  # buffered, not shown
-        self.assertIn("✓ echo succeeded", r.stderr)
+        self.assertRegex(r.stderr, r"✓ echo succeeded \(took \S+ m?s, ended %s\)" % TIMESTAMP)
         with open(os.path.join(p.dir, ".pls", "logs", "echo.log"), encoding="utf-8") as f:
             self.assertIn("['--map', '7']", f.read())
         r = p.pls("-v", "echo", "-v")  # -v after the task belongs to the task
@@ -106,7 +112,7 @@ class PlsTest(unittest.TestCase):
         self.assertNotIn("line 29\n", r.stdout)  # only the last 50 lines
         self.assertNotIn("step one", r.stdout)  # only the failing command
         self.assertIn("last 50 of 80 lines", r.stderr)
-        self.assertIn("✗ bad FAILED", r.stderr)
+        self.assertRegex(r.stderr, r"✗ bad FAILED \(after \S+ m?s, ended %s\)" % TIMESTAMP)
         with open(os.path.join(p.dir, ".pls", "logs", "bad.log"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("step one", log)
@@ -178,7 +184,7 @@ class PlsTest(unittest.TestCase):
             "in.txt": "one",
         })
         self.assertIn("succeeded", p.pls("build").stderr)
-        self.assertIn("up to date", p.pls("build").stderr)
+        self.assertRegex(p.pls("build").stderr, r"✓ build is up to date \(checked %s\)" % TIMESTAMP)
         self.assertIn("succeeded", p.pls("-f", "build").stderr)
         os.remove(os.path.join(p.dir, "out.txt"))  # missing output: rebuild
         self.assertIn("succeeded", p.pls("build").stderr)
@@ -505,7 +511,7 @@ class ConfigCacheTest(unittest.TestCase):
         env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
         r = subprocess.run(
             [sys.executable, "-c", code], cwd=self.p.dir, env=env,
-            capture_output=True, text=True, encoding="utf-8",
+            capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         out, heavy = r.stdout.rsplit("heavy:", 1)

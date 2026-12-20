@@ -12,7 +12,7 @@ import sys
 from . import __version__
 from .config import BUILTIN, FILENAME, ConfigError, find, load, suggest
 from .runner import Runner
-from .ui import BOLD, DIM, RED, Ui, utf8_when_piped
+from .ui import BOLD, CYAN, DIM, RED, Ui, utf8_when_piped
 
 USAGE = f"""usage: pls [options] [task [args...]]
 
@@ -83,7 +83,9 @@ def show_list(config, path: str):
     # Built-in tasks last: the project's own tasks matter more.
     ordered = sorted(config.tasks.values(), key=lambda t: t.origin == BUILTIN)
     for task in ordered:
-        name = task.name
+        # Built-in tasks get a color of their own, only on the name; the
+        # gray "(built-in)" says the same where there are no colors.
+        look = CYAN if task.origin == BUILTIN else BOLD
         origin = "" if task.origin == own else ui.paint(f"  ({task.origin})", DIM)
-        print(f"  {ui.paint(name.ljust(width), BOLD)}  {task.desc}{origin}")
+        print(f"  {ui.paint(task.name.ljust(width), look)}  {task.desc}{origin}")
     print(ui.paint("\nRun one with: pls <task> [args...]", DIM))

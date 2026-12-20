@@ -28,6 +28,12 @@ class Outcome:  # a plain class, not a dataclass: see Task in config.py
         self.skipped = skipped  # up to date
 
 
+def _now() -> str:
+    # In every summary, so that whoever reads the output later knows when it
+    # was: Dani, and Claude, who has no clock of its own (wish of 20.12.2026).
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
 class Interrupted(Exception):
     pass
 
@@ -69,22 +75,28 @@ class Runner:
             try:
                 outcome = self._run_task(task, extra)
             except Interrupted:
-                self.ui.line(self.ui.paint(f"{self.ui.fail} {task.name} interrupted", RED, BOLD))
+                self._summary(f"{self.ui.warn} {task.name} interrupted",
+                              f"after {duration(time.perf_counter() - start)}, ended {_now()}",
+                              YELLOW, BOLD)
                 return INTERRUPTED
             if several and (task.commands or not outcome.ok):
                 self._task_line(task, outcome)
             if not outcome.ok:
-                total = time.perf_counter() - start
-                self.ui.line(self.ui.paint(
-                    f"{self.ui.fail} {name} FAILED (took {duration(total)})", RED, BOLD))
+                self._summary(f"{self.ui.fail} {name} FAILED",
+                              f"after {duration(time.perf_counter() - start)}, ended {_now()}",
+                              RED, BOLD)
                 return outcome.code or 1
-        total = time.perf_counter() - start
         if not several and outcome.skipped:
-            self.ui.line(self.ui.paint(f"{self.ui.ok} {name} is up to date", GREEN))
+            self._summary(f"{self.ui.ok} {name} is up to date", f"checked {_now()}", GREEN)
         else:
-            self.ui.line(self.ui.paint(
-                f"{self.ui.ok} {name} succeeded (took {duration(total)})", GREEN))
+            self._summary(f"{self.ui.ok} {name} succeeded",
+                          f"took {duration(time.perf_counter() - start)}, ended {_now()}", GREEN)
         return 0
+
+    def _summary(self, result: str, detail: str, *codes: str):
+        """The last line: the result in color, the details in gray so that
+        they do not distract from it."""
+        self.ui.line(self.ui.paint(result, *codes) + " " + self.ui.paint(f"({detail})", DIM))
 
     def _task_line(self, task: Task, outcome: Outcome):
         ui = self.ui

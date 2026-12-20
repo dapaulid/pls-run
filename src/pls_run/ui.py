@@ -6,7 +6,7 @@ import os
 import shutil
 import sys
 
-GREEN, RED, YELLOW, DIM, BOLD, RESET = "32", "31", "33", "2", "1", "0"
+GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
 
 
 def _enable_windows_ansi(stream) -> bool:
@@ -34,7 +34,7 @@ class Ui:
         utf8_when_piped(self.out)
         self.tty = _isatty(self.out)
         self.color = self._want_color()
-        self.ok, self.fail = self._symbols()
+        self.ok, self.fail, self.warn = self._symbols()
         self._status_shown = False
 
     def _want_color(self) -> bool:
@@ -47,10 +47,10 @@ class Ui:
 
     def _symbols(self):
         try:
-            "✓✗".encode(self.out.encoding or "ascii")
-            return "✓", "✗"
+            "✓✗⚠".encode(self.out.encoding or "ascii")
+            return "✓", "✗", "⚠"
         except (UnicodeEncodeError, LookupError):
-            return "OK", "X"
+            return "OK", "X", "!"
 
     def paint(self, text: str, *codes: str) -> str:
         if not self.color or not codes:

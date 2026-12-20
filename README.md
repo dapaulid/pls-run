@@ -6,7 +6,7 @@ A small, fast task runner. Quiet when things work, loud when they fail.
 $ pls check
   ✓ typecheck  351 ms
   ✓ test  14.4 s
-✓ check succeeded (took 14.8 s)
+✓ check succeeded (took 14.8 s, ended 2026-12-20 15:42:07)
 ```
 
 When a command fails, pls shows its last 50 lines of output and where the full log is:
@@ -16,7 +16,7 @@ $ pls typecheck
 ── typecheck: node node_modules/typescript/bin/tsc --noEmit
 src/version.ts(20,14): error TS2322: Type 'string' is not assignable to type 'number'.
 ── log: .pls/logs/typecheck.log
-✗ typecheck FAILED (took 250 ms)
+✗ typecheck FAILED (after 250 ms, ended 2026-12-20 15:42:07)
 ```
 
 ## Why
