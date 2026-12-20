@@ -16,7 +16,7 @@ import sys
 
 from .cache import STATE_DIR
 from .config import BUILTIN, Config, Task
-from .ui import BOLD, DIM, RED, YELLOW, Ui
+from .ui import BOLD, DIM, RED, YELLOW, Ui, interactive
 
 BUILD_DIR = "build"
 
@@ -27,7 +27,15 @@ def builtin_tasks() -> list[Task]:
              desc=f"delete {BUILD_DIR}/ (where all generated files go)"),
         Task(name="clean-all", origin=BUILTIN, action=clean_all,
              desc="delete everything git ignores, like a fresh checkout (asks first; -y: don't ask)"),
+        Task(name="release", origin=BUILTIN, action=_release,
+             desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)"),
     ]
+
+
+def _release(config: Config, ui: Ui, args: list[str]) -> int:
+    from .release import release  # lazy: only needed when releasing
+
+    return release(config, ui, args)
 
 
 def clean(config: Config, ui: Ui, args: list[str]) -> int:
@@ -73,7 +81,7 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
     for p in paths:
         ui.line(f"  {p}")
     if not yes:
-        if not sys.stdin.isatty():
+        if not interactive():
             ui.line(ui.paint("not asking without a terminal; run with -y to remove them", RED))
             return 1
         ui.out.write("Remove them? [y/N] ")

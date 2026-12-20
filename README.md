@@ -100,10 +100,39 @@ Every project has these, without a line in `pls.yml`. A task of the same name in
 |---|---|
 | `clean` | deletes `build/` |
 | `clean-all` | deletes everything git ignores (`git clean -fdX`) plus `.pls/`, like a fresh checkout. Lists what it would remove and asks first; `-y` skips the question. Untracked files that git does not ignore stay: they are probably work in progress |
+| `release` | tags the version from `CHANGELOG.md` and pushes `main`, the tag and the `release` branch (see below) |
 
 **Convention:** everything a project generates goes into `build/`. That is why `clean` needs no configuration.
 
 `clean-all` also removes `node_modules/`, `.venv/`, `.env` and local settings, if they are ignored. Read the list before you say yes.
+
+## Releasing
+
+Prepare the release by hand and commit it: the first `##` section of `CHANGELOG.md` names the next version, with an optional title.
+
+```markdown
+# Changelog
+
+## 2.1 – Claudy learns to raid
+
+- Claudy breaks open the rival's gate when it is ahead
+
+## 2.0 – Wonder & Diamonds update
+...
+```
+
+While the version is not decided yet, collect entries under `## Unreleased`; `pls release` refuses until it has a number. Bump version numbers in your project files in the same commit.
+
+Then `pls release`:
+
+1. checks: on `main`, nothing uncommitted, nothing new on `origin/main`, the tag is free, the version is newer than the last tag, `origin/release` can move forward,
+2. runs the `check` task if the project has one,
+3. asks, then creates the annotated tag `v<version>` (title and section text as its message; git signs it if you set `tag.gpgSign`),
+4. pushes `main`, the tag and `main` to `release` in one atomic push. If the push fails, the local tag is removed again.
+
+It makes no commits. It only runs from a terminal and always asks; there is no `-y`, because it is the one task that sends something out.
+
+The `release` branch always points at the last release, for example to deploy GitHub Pages from it. It only moves forward.
 
 ## Command line
 

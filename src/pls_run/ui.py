@@ -93,6 +93,26 @@ def utf8_when_piped(stream):
         pass
 
 
+def interactive() -> bool:
+    """Can a person answer a question on stdin?
+
+    On Windows, isatty() is also true for NUL (stdin=DEVNULL), so we
+    additionally ask the console itself."""
+    if not _isatty(sys.stdin):
+        return False
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        import msvcrt
+
+        mode = ctypes.c_uint32()
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+    except Exception:
+        return False
+
+
 def _isatty(stream) -> bool:
     try:
         return stream.isatty()

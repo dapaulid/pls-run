@@ -72,8 +72,20 @@ First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collabor
 * git does not list `.pls/` (its own `.gitignore` ignores itself), so `clean-all` removes it explicitly.
 * Names rejected: `pristine` (unclear), `reset` (means something else in git), `fresh` (not a verb like the others).
 
+## release
+
+Dani's idea (20.12.2026): we write `CHANGELOG.md` by hand and commit it before the release. Its top section names the version and title. So `pls release` needs no arguments, no typing of a title, and makes no commit: it checks, tags and pushes. `## Unreleased` collects entries while the version is open; renaming it is part of preparing the release, together with bumping version numbers in project files (which pls cannot know about).
+
+Rejected:
+
+* pls computing the version (`pls release minor`) and writing the changelog from commit messages: needs a commit by pls and a typed-in title, and generated changelogs read worse than written ones.
+* A `version` hook task to update project files: unnecessary once the version is set by hand before the release.
+* A `-y` for release: it is the only task that sends something out; a person at a terminal must confirm. On Windows, `isatty()` is also true for `NUL`, so `ui.interactive()` asks the console itself.
+
+Details: one `git push --atomic origin main v2.1 main:refs/heads/release`, so either everything arrives or nothing. Without force, `release` can only fast-forward. If the push fails, the local tag is deleted so the next try starts clean.
+
 ## Ideas (not done)
 
 * Startup: importing pls takes about 67 ms (measured with `python -X importtime`), of which yaml 22 ms and dataclasses 15 ms. Possible: cache the parsed `pls.yml` as JSON (skips yaml), plain classes instead of dataclasses.
 * Running deps in parallel.
-* `release` as a built-in task (changelog, tag, release branch, push).
+* Branch names `main`, `release` and remote `origin` are fixed; make them configurable if a project needs it.

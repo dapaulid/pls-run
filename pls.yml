@@ -1,0 +1,9 @@
+tasks:
+  test:
+    desc: all tests (about 8 s)
+    run: 'python -m unittest discover -s tests'
+    sources: [src/**, tests/**]
+
+  check:
+    desc: everything that must pass before a release
+    deps: [test]

@@ -249,6 +249,108 @@ class BuiltinTest(unittest.TestCase):
         self.assertIn("nothing to remove", p.pls("clean-all").stderr)
 
 
+class ReleaseTest(unittest.TestCase):
+    def test_parse_changelog(self):
+        from pls_run.release import ReleaseError, parse_changelog
+
+        s = parse_changelog("# Changelog\n\n## 2.1 – Claudy raids\n\n- one\n- two\n\n## 2.0 – Old\n- x\n")
+        self.assertEqual((s.version, s.title, s.body, s.tag), ("2.1", "Claudy raids", "- one\n- two", "v2.1"))
+        s = parse_changelog("## [v0.2.0] - Faster\n")
+        self.assertEqual((s.version, s.title), ("0.2.0", "Faster"))
+        self.assertEqual(parse_changelog("## 1.0\n").heading, "1.0")
+        with self.assertRaisesRegex(ReleaseError, "Unreleased"):
+            parse_changelog("## Unreleased\n- x\n## 1.0\n")
+        with self.assertRaisesRegex(ReleaseError, "cannot read"):
+            parse_changelog("## Version two\n")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.remote = os.path.join(self.tmp.name, "remote.git")
+        self.work = os.path.join(self.tmp.name, "work")
+        self.git("init", "-q", "--bare", "-b", "main", self.remote, cwd=self.tmp.name)
+        self.git("clone", "-q", self.remote, self.work, cwd=self.tmp.name)
+        for key, value in [("user.name", "Test"), ("user.email", "test@example.com"),
+                           ("commit.gpgsign", "false"), ("tag.gpgSign", "false")]:
+            self.git("config", key, value)
+        self.git("checkout", "-q", "-b", "main")
+
+    def git(self, *args, cwd=None) -> str:
+        return subprocess.run(["git", *args], cwd=cwd or self.work, check=True,
+                              capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+    def commit(self, files: dict[str, str], message="change"):
+        for name, text in files.items():
+            with open(os.path.join(self.work, name), "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent(text).replace("PY", PY))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def release(self, answer=True) -> tuple[int, str]:
+        import io
+        from unittest import mock
+
+        from pls_run import release as rel
+        from pls_run.ui import Ui
+
+        out = io.StringIO()
+        config = load(os.path.join(self.work, "pls.yml"))
+        with mock.patch.object(rel, "_confirm", return_value=answer):
+            code = rel.release(config, Ui(out), [])
+        return code, out.getvalue()
+
+    def test_full_release(self):
+        self.commit({"pls.yml": "tasks:\n  check:\n    run: 'PY -c pass'\n",
+                     "CHANGELOG.md": "# Changelog\n\n## 1.0 – First\n\n- hello\n"})
+        self.git("push", "-q", "origin", "main")
+        code, out = self.release()
+        self.assertEqual(code, 0, out)
+        self.assertIn("check succeeded", out)
+        self.assertIn("released 1.0 – First", out)
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("rev-parse", "v1.0^{commit}", cwd=self.remote), head)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), head)
+        self.assertEqual(self.git("tag", "-l", "--format=%(contents)", "v1.0"), "1.0 – First\n\n- hello")
+
+        # Same version again: refused. Unreleased: refused. Older version: refused.
+        code, out = self.release()
+        self.assertIn("tag v1.0 exists already", out)
+        self.commit({"CHANGELOG.md": "## Unreleased\n- more\n\n## 1.0 – First\n"})
+        self.assertIn("Unreleased", self.release()[1])
+        self.commit({"CHANGELOG.md": "## 0.9 – Back\n"})
+        self.assertIn("not newer than v1.0", self.release()[1])
+
+        # Next version: release moves forward; answering no changes nothing.
+        self.commit({"CHANGELOG.md": "## 1.1 – Second\n- more\n\n## 1.0 – First\n"})
+        code, out = self.release(answer=False)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.git("tag", "-l", "v1.1"), "")
+        code, out = self.release()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git("rev-parse", "release", cwd=self.remote), self.git("rev-parse", "HEAD"))
+
+    def test_refuses_dirty_or_failing_check(self):
+        self.commit({"pls.yml": "tasks:\n  check:\n    run: 'PY -c \"exit(1)\"'\n",
+                     "CHANGELOG.md": "## 1.0\n"})
+        with open(os.path.join(self.work, "new.txt"), "w") as f:
+            f.write("x")
+        self.assertIn("uncommitted changes", self.release()[1])
+        os.remove(os.path.join(self.work, "new.txt"))
+        code, out = self.release()
+        self.assertEqual(code, 1)
+        self.assertIn("check failed, nothing tagged", out)
+        self.assertEqual(self.git("tag"), "")
+
+    def test_refuses_without_terminal(self):
+        self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0\n"})
+        env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
+        r = subprocess.run([sys.executable, "-m", "pls_run", "release"], cwd=self.work, env=env,
+                           capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("only runs from a terminal", r.stderr)
+        self.assertEqual(self.git("tag"), "")
+
+
 class ConfigTest(unittest.TestCase):
     def check_error(self, text: str, expected: str):
         p = Project({"pls.yml": text})
