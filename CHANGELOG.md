@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – pls install, faster start
 
+- New built-in task `pls install`: dependencies, and the project's own command on PATH (editable): npm install / npm link, uv tool install --editable
+- Starts a third faster (about 90 instead of 133 ms): an unchanged `pls.yml` is read from `.pls/config.json` instead of being parsed again, and the start no longer imports dataclasses and typing
+- `pls release` pushes quietly: one line instead of git's progress output (errors and prompts still show)
 - Fix: with two pls running at once, a failed task could count as up to date
 - Needs Python 3.11 or newer (was 3.10, which is out of support)
-- New built-in task `pls install`: dependencies, and the project's own command on PATH (editable): npm install / npm link, uv tool install --editable
-- Starts a third faster (about 94 instead of 139 ms): an unchanged `pls.yml` is read from `.pls/config.json` instead of being parsed again, and the start no longer imports dataclasses and typing
-- `pls release` pushes quietly: one line instead of git's progress output (errors and prompts still show)
 
 ## 0.1.1 – Colors in cmd.exe
 
