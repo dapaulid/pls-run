@@ -53,15 +53,26 @@ class Cache:
         return self.data.get(task.name) == fp and outputs_exist(task, self.root)
 
     def remember(self, task: Task, fp: str):
-        self.data[task.name] = fp
-        self._save()
+        self._change(task.name, fp)
 
     def forget(self, task: Task):
         """After a failure: the next run must not be skipped."""
-        if self.data.pop(task.name, None) is not None:
-            self._save()
+        self._change(task.name, None)
 
-    def _save(self):
+    def _change(self, name: str, fp: str | None):
+        # Read the file again and change only our own entry. Another pls may
+        # have run meanwhile (say `pls dev` and `pls test` at once); writing
+        # back what we read at our start could undo its forget() and let a
+        # failed task count as up to date. What is left is the moment between
+        # reading and writing, about a millisecond instead of a whole run.
+        data = read_json(self.root, CACHE_FILE)
+        if fp is None:
+            if data.pop(name, None) is None:
+                self.data.pop(name, None)
+                return
+        else:
+            data[name] = fp
         # Errors are not swallowed here: if forget() could not write, the
         # old entry would survive and a failed task would count as up to date.
-        write_json(self.root, CACHE_FILE, self.data, sort_keys=True)
+        write_json(self.root, CACHE_FILE, data, sort_keys=True)
+        self.data = data

@@ -428,6 +428,26 @@ class ConfigTest(unittest.TestCase):
             p.close()
 
 
+class TaskCacheTest(unittest.TestCase):
+    def test_two_runs_at_once_keep_a_failure(self):
+        # Run A starts, run B fails task x and forgets it, then A finishes y.
+        # A must not write back the x entry it read at its start, or the
+        # failed x would count as up to date.
+        from pls_run.cache import Cache
+        from pls_run.config import Task
+
+        p = Project({})
+        self.addCleanup(p.close)
+        x, y = Task("x", "pls.yml"), Task("y", "pls.yml")
+        Cache(p.dir).remember(x, "fp-x")
+        a, b = Cache(p.dir), Cache(p.dir)
+        b.forget(x)
+        a.remember(y, "fp-y")
+        fresh = Cache(p.dir)
+        self.assertFalse(fresh.up_to_date(x, "fp-x"))
+        self.assertTrue(fresh.up_to_date(y, "fp-y"))
+
+
 class ConfigCacheTest(unittest.TestCase):
     """The parsed pls.yml is kept in .pls/config.json (see config._ParseCache)."""
 
