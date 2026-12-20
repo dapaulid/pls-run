@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 – Progress bar
 
+- Progress bar from earlier runs in the status line: `… test  ━━━━━━━━━━━━──────── 56%  ETA 6 s`, or `longer than usual` past the usual time. Kept per task and arguments in `.pls/timings.json`
 - New `output: stream`: output shown as it happens, with the progress bar below it (`FORCE_COLOR=1` for the command, so it keeps its colors)
 - Summary lines end with date and time, details in gray: `✓ check succeeded (took 9.8 s, ended 2026-12-20 15:42:07)`
 - Ctrl+C shows `⚠ test interrupted (after 61.0 s, ...)` in yellow instead of a red failure
 - Built-in tasks have cyan names in the task list
-- Progress bar from earlier runs in the status line: `… test  ━━━━━━━━━━━━──────── 56%  ETA 6 s`, or `longer than usual` past the usual time. Kept per task and arguments in `.pls/timings.json`
 - New built-in task `pls timings`: the slowest tasks with median, min, max, runs and last run (`[N] [TASK] [--min SECONDS]`, default the 10 slowest over 1 s); `pls timings --reset [TASK]` forgets them
 - Fix: `pls install` in pls-run itself broke the installed pls on Windows; now it says to run `uv tool install --editable .` instead
 
