@@ -47,8 +47,11 @@ class Ui:
 
     def _symbols(self):
         try:
-            "✓✗⚠".encode(self.out.encoding or "ascii")
-            return "✓", "✗", "⚠"
+            # U+FE0E asks for the plain text form of ⚠: without it Windows
+            # Terminal draws a wide emoji that covers the following space.
+            warn = "⚠︎"
+            ("✓✗" + warn).encode(self.out.encoding or "ascii")
+            return "✓", "✗", warn
         except (UnicodeEncodeError, LookupError):
             return "OK", "X", "!"
 
