@@ -62,6 +62,8 @@ Not done (for now): the last line of output in the summary. In economy1267 the l
 
 Fingerprint = commands plus path, size and modification time of each source file. Up to date when the fingerprint matches the last successful run and every `outputs` pattern matches a file. A failure clears the entry. Size and mtime rather than content hashes, for speed; `pls -f` when in doubt.
 
+Two pls at once (20.12.2026): each used to rewrite the whole `.pls/cache.json` from what it read at its start, so it could bring back an entry the other had just removed after a failure, and the failed task counted as up to date. Now `remember` and `forget` read the file again and change only their own entry (test `TaskCacheTest`). Left: the moment between reading and writing, about a millisecond. Rejected for now: one file per task (no window at all for different tasks, but a new format, and task names would have to be valid file names); a lock file (more code for a millisecond).
+
 ## Config cache (`.pls/config.json`)
 
 Added 20.12.2026. Importing yaml was 25 of the 70 ms pls adds to a bare Python start. Now the result of parsing each YAML file is kept as JSON, keyed by the file's absolute path and stamped with its size and mtime (like `sources`). json is imported anyway, so a hit costs almost nothing.
@@ -138,6 +140,5 @@ Rejected for now (20.12.2026): running pls-run's own tests through `uv run` (own
 ## Ideas (not done)
 
 * Startup: yaml, dataclasses and typing are off the start path since 20.12.2026 (see above). Left: hashlib and difflib only when needed (about 8 ms, close to the noise).
-* Task cache: two pls running at once each rewrite the whole `.pls/cache.json` from what they read at their start. One can bring back an entry the other just removed after a failure, so a failed task could count as up to date. Rare; possible fixes: re-read before writing, or one file per task.
-* Running deps in parallel.
+* Running deps in parallel. Parked 20.12.2026: everything is fast enough; pick it up when a slow flow gets annoying. Draft from then: opt-in per task (`parallel: true` on the task whose deps may overlap), because existing files may rely on the list order without saying so; buffered tasks in parallel, live ones (`output: live`, `-v`) alone; on a failure let running tasks finish, start no new ones, show all results. Measure first: in economy1267 `test` already uses all cores, so `check` would gain at most part of the typecheck time.
 * Branch names `main`, `release` and remote `origin` are fixed; make them configurable if a project needs it.
