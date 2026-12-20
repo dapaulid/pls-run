@@ -27,9 +27,17 @@ def builtin_tasks() -> list[Task]:
              desc=f"delete {BUILD_DIR}/ (where all generated files go)"),
         Task(name="clean-all", origin=BUILTIN, action=clean_all,
              desc="delete everything git ignores, like a fresh checkout (asks first; -y: don't ask)"),
+        Task(name="install", origin=BUILTIN, action=_install,
+             desc="install dependencies, and the project's command on PATH (editable; -n: only show)"),
         Task(name="release", origin=BUILTIN, action=_release,
              desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)"),
     ]
+
+
+def _install(config: Config, ui: Ui, args: list[str]) -> int:
+    from .install import install  # lazy: only needed when installing
+
+    return install(config, ui, args)
 
 
 def _release(config: Config, ui: Ui, args: list[str]) -> int:

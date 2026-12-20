@@ -36,8 +36,8 @@ class Project:
         with open(path, "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(text).replace("PY", PY))
 
-    def pls(self, *args: str) -> subprocess.CompletedProcess:
-        env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
+    def pls(self, *args: str, **env_overrides: str) -> subprocess.CompletedProcess:
+        env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1", **env_overrides)
         return subprocess.run(
             [sys.executable, "-m", "pls_run", *args], cwd=self.dir, env=env,
             capture_output=True, text=True, encoding="utf-8",
@@ -248,6 +248,39 @@ class BuiltinTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls")))
         self.assertIn("nothing to remove", p.pls("clean-all").stderr)
 
+    def test_install_plan(self):
+        # -n only shows the commands; really installing would touch the machine.
+        p = self.project({
+            "pls.yml": "tasks: {}\n",
+            "package.json": '{"name": "x", "bin": {"x": "cli.js"}}',
+            "pyproject.toml": '[project]\nname = "x"\n\n[project.scripts]\nx = "x:main"\n',
+        })
+        r = p.pls("install", "-n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("$ npm install\n$ npm link\n$ uv tool install --editable .\n", r.stderr)
+
+    def test_install_without_command(self):
+        p = self.project({
+            "pls.yml": "tasks: {}\n",
+            "package.json": '{"name": "x"}',
+            "pyproject.toml": '[project]\nname = "x"\n',
+        })
+        r = p.pls("install", "-n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("$ npm install", r.stderr)
+        self.assertNotIn("npm link", r.stderr)
+        self.assertNotIn("uv tool", r.stderr)
+        self.assertIn("no [project.scripts]", r.stderr)
+
+    def test_install_nothing_or_missing_program(self):
+        p = self.project({"pls.yml": "tasks: {}\n"})
+        self.assertIn("nothing to install", p.pls("install").stderr)
+        self.assertEqual(p.pls("install", "--now").returncode, 2)
+        p.write("package.json", '{"name": "x"}')
+        r = p.pls("install", PATH=p.dir)  # npm cannot be found
+        self.assertEqual(r.returncode, 127)
+        self.assertIn("npm not found; install Node.js", r.stderr)
+
 
 class ReleaseTest(unittest.TestCase):
     def test_parse_changelog(self):
@@ -446,6 +479,10 @@ class ConfigCacheTest(unittest.TestCase):
         self.assertEqual(loaded - {"yaml"}, set(), "imported on every start")
         return out, "yaml" in loaded
 
+    def read_cache(self) -> str:
+        with open(self.cache_file, encoding="utf-8") as f:
+            return f.read()
+
     def test_hit_skips_yaml_and_gives_the_same(self):
         first, parsed = self.list_tasks()
         self.assertTrue(parsed)
@@ -474,13 +511,13 @@ class ConfigCacheTest(unittest.TestCase):
 
     def test_errors_are_not_cached(self):
         self.list_tasks()
-        before = open(self.cache_file, encoding="utf-8").read()
+        before = self.read_cache()
         self.p.write("pls.yml", "tasks:\n  no:\n    run: 'x'\n")
         for _ in range(2):  # the same message every time, from real parsing
             r = self.p.pls()
             self.assertEqual(r.returncode, 2)
             self.assertIn("is not text", r.stderr)
-        self.assertEqual(open(self.cache_file, encoding="utf-8").read(), before)
+        self.assertEqual(self.read_cache(), before)
 
     def test_broken_or_old_cache_is_ignored(self):
         self.list_tasks()

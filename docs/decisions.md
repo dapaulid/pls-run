@@ -118,6 +118,23 @@ Rejected:
 
 Details: one `git push --atomic origin main v2.1 main:refs/heads/release`, so either everything arrives or nothing. Without force, `release` can only fast-forward. If the push fails, the local tag is deleted so the next try starts clean.
 
+## install
+
+Dani's goal (20.12.2026): after `pls install` all dependencies are there, and if the project offers a command line tool, it works in every console and always runs the current code, so it can be tried anywhere. Two steps, detected from files every project has anyway:
+
+| File | Dependencies | Command on PATH, editable (only if the project has one) |
+|---|---|---|
+| `package.json` | `npm install` | `npm link` (has `"bin"`) |
+| `pyproject.toml` | part of the next step | `uv tool install --editable .` (has `[project.scripts]`) |
+
+* Shows each command before running it (`$ npm install`), runs it live (installs take time and may ask questions). `-n` only shows them.
+* Checked 20.12.2026 with separate folders (`UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `npm_config_prefix`): both are editable (an edit works without reinstalling) and safe to repeat. A plain `uv tool install --editable .` again also picks up new dependencies, no `--force` needed. uv warns by itself when its bin folder is not on PATH.
+* uv, not pip or pipx: pip without a venv installs into the machine's Python (mixes projects, refused on many Linux systems); pipx is not installed here, uv is.
+* A Python project without `[project.scripts]` (a library) gets a note, nothing is installed: where its dependencies should go (which venv) is open until a project needs it.
+* Only npm and Python for now; more (say CMake) when a project needs them.
+
+Rejected for now (20.12.2026): running pls-run's own tests through `uv run` (own `.venv` with PyYAML) or with pls's own Python. Testing a tool with itself is a chicken-and-egg problem, and two ways to run the tests are confusing. The tests keep running with the normal Python, which needs PyYAML.
+
 ## Ideas (not done)
 
 * Startup: yaml, dataclasses and typing are off the start path since 20.12.2026 (see above). Left: hashlib and difflib only when needed (about 8 ms, close to the noise).

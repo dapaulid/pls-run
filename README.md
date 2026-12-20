@@ -100,6 +100,7 @@ Every project has these, without a line in `pls.yml`. A task of the same name in
 |---|---|
 | `clean` | deletes `build/` |
 | `clean-all` | deletes everything git ignores (`git clean -fdX`) plus `.pls/`, like a fresh checkout. Lists what it would remove and asks first; `-y` skips the question. Untracked files that git does not ignore stay: they are probably work in progress |
+| `install` | installs the dependencies and, if the project offers a command, puts it on PATH as an editable install (it runs the current code, from any console). `package.json`: `npm install`, plus `npm link` if it has `"bin"`. `pyproject.toml` with `[project.scripts]`: `uv tool install --editable .`. Shows each command first; `-n` only shows them |
 | `release` | tags the version from `CHANGELOG.md` and pushes `main`, the tag and the `release` branch (see below) |
 
 **Convention:** everything a project generates goes into `build/`. That is why `clean` needs no configuration.

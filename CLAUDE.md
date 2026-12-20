@@ -10,7 +10,8 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 pls check                                     # all tests (pls runs on itself, see pls.yml)
 python -m unittest discover -s tests          # the same without pls (about 8 s)
 PYTHONPATH=src python -m pls_run [args]       # run from source without installing
-uv tool install --editable .                  # install pls and pls-run from this folder
+pls install                                   # install pls and pls-run from this folder (editable)
+uv tool install --editable .                  # the same, the first time (before pls exists)
 ```
 
 ## Layout
@@ -20,7 +21,8 @@ uv tool install --editable .                  # install pls and pls-run from thi
 | `src/pls_run/cli.py` | command line; options before the task name, everything after goes to the task |
 | `src/pls_run/config.py` | loads and strictly validates `pls.yml` (includes, unknown/duplicate keys, YAML traps); caches parsed files in `.pls/config.json` so yaml is not imported when nothing changed |
 | `src/pls_run/runner.py` | dependency order, running commands, buffering, failure output, summary |
-| `src/pls_run/builtins.py` | built-in tasks (`clean`, `clean-all`); convention: generated files go into `build/` |
+| `src/pls_run/builtins.py` | built-in tasks (`clean`, `clean-all`, `install`, `release`); convention: generated files go into `build/` |
+| `src/pls_run/install.py` | `pls install`: npm install/link, uv tool install --editable; loaded only when used |
 | `src/pls_run/release.py` | `pls release`: version from CHANGELOG.md, checks, tag, atomic push; loaded only when used |
 | `src/pls_run/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`) |
 | `src/pls_run/state.py` | the `.pls/` folder: file stamps (size, mtime), atomic JSON writes with a per-process temp file |

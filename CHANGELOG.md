@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New built-in task `pls install`: dependencies, and the project's own command on PATH (editable): npm install / npm link, uv tool install --editable
 - Starts a third faster (about 94 instead of 139 ms): an unchanged `pls.yml` is read from `.pls/config.json` instead of being parsed again, and the start no longer imports dataclasses and typing
 - `pls release` pushes quietly: one line instead of git's progress output (errors and prompts still show)
 
