@@ -86,6 +86,8 @@ class Runner:
                               f"after {duration(time.perf_counter() - start)}, ended {_now()}",
                               RED, BOLD)
                 return outcome.code or 1
+        if not several and not task.summary:
+            return 0
         if not several and outcome.skipped:
             self._summary(f"{self.ui.ok} {name} is up to date", f"checked {_now()}", GREEN)
         else:

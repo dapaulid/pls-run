@@ -491,18 +491,77 @@ class TimingsTest(unittest.TestCase):
         self.assertIsNone(estimate(p.dir, "bad"))  # a failure is not a timing
 
     def test_median_of_the_last_runs(self):
-        from pls_run.timings import KEEP_KEYS, KEEP_RUNS, estimate, record
+        from pls_run.timings import ESTIMATE_RUNS, KEEP_KEYS, estimate, record
 
         p = Project({})
         self.addCleanup(p.close)
-        for s in [100, 1, 2, 30, 3, 4]:  # 100 drops out, 30 is an outlier
+        for s in [100, 1, 2, 30, 3, 4]:  # 100 is too old, 30 is an outlier
             record(p.dir, "t", s)
         self.assertEqual(estimate(p.dir, "t"), 3)
-        self.assertEqual(KEEP_RUNS, 5)
+        self.assertEqual(ESTIMATE_RUNS, 5)
         for i in range(KEEP_KEYS):
             record(p.dir, f"other {i}", 1)
         self.assertIsNone(estimate(p.dir, "t"))  # the least recent key went first
         self.assertEqual(estimate(p.dir, f"other {KEEP_KEYS - 1}"), 1)
+
+    def test_timings_table(self):
+        import json
+
+        from pls_run.timings import KEEP_RUNS, record
+
+        p = Project({"pls.yml": "tasks: {}\n"})
+        self.addCleanup(p.close)
+        self.assertIn("no timings yet", p.pls("timings").stderr)
+        for s in [10, 12, 50]:
+            record(p.dir, "test", s)
+        record(p.dir, "simulate --stats 100", 20)
+        record(p.dir, "typecheck", 2)
+        record(p.dir, "build", 0.3)
+        out = p.pls("timings").stderr
+        lines = out.splitlines()
+        self.assertRegex(lines[0], r"^task +│ median +min +max +runs +last run$")
+        self.assertRegex(lines[1], r"^─+┼─+$")
+        self.assertEqual(len(lines[1]), len(lines[2]))
+        # Slowest median first: 20 s, then test (12 s, though one run took 50).
+        self.assertRegex(lines[2], r"^simulate --stats 100 │ 20\.0 s  ━{20}  20\.0 s  20\.0 s +1  \d{4}-\d\d-\d\d \d\d:\d\d$")
+        self.assertRegex(lines[3], r"^test +│ 12\.0 s  ━{12}─{8}  10\.0 s  50\.0 s +3  ")
+        self.assertRegex(lines[4], r"^typecheck +│  2\.0 s  ━━─{18} ")
+        self.assertIn("(1 more under 1 s, show them with --min 0)", out)
+        self.assertNotIn("succeeded", out)  # only a table, no summary line
+        self.assertIn("build ", p.pls("timings", "--min", "0").stderr)
+        self.assertNotIn("simulate", p.pls("timings", "te").stderr)  # prefix
+        out = p.pls("timings", "1").stderr
+        self.assertNotIn("test ", out)
+        self.assertIn("(2 more, show them with: pls timings 3)", out)
+        bad = p.pls("timings", "--min")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("timings FAILED", bad.stderr)  # failures still say so
+
+        import io
+
+        from pls_run.builtins import _timings_table
+        from pls_run.timings import table
+        from pls_run.ui import Ui
+
+        ascii_out = io.StringIO()  # no UTF-8 there
+        _timings_table(Ui(ascii_out), table(p.dir)[0])
+        self.assertRegex(ascii_out.getvalue(), r"^task +\| median.*\n-+\+-+\nsimulate")
+        # Old runs drop out.
+        for _ in range(KEEP_RUNS + 3):
+            record(p.dir, "test", 1)
+        with open(os.path.join(p.dir, ".pls", "timings.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["test"]["runs"], [1] * KEEP_RUNS)
+
+    def test_first_format_still_read(self):
+        from pls_run.state import write_json
+        from pls_run.timings import estimate, record
+
+        p = Project({})
+        self.addCleanup(p.close)
+        write_json(p.dir, "timings.json", {"t": [4, 5, 6]})  # before 20.12.2026 evening
+        self.assertEqual(estimate(p.dir, "t"), 5)
+        record(p.dir, "t", 7)
+        self.assertEqual(estimate(p.dir, "t"), 5.5)
 
     def test_progress_text(self):
         import io

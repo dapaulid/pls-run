@@ -33,7 +33,7 @@ class ConfigError(Exception):
 
 class Task:
     def __init__(self, name: str, origin: str, desc: str = "",
-                 action: Callable | None = None):
+                 action: Callable | None = None, summary: bool = True):
         self.name = name
         self.origin = origin  # file the task was defined in, relative to the project root
         self.desc = desc
@@ -46,6 +46,9 @@ class Task:
         # Built-in tasks run Python code instead of commands:
         # action(config, ui, args) -> exit code.
         self.action = action
+        # False for built-ins that only show something (`pls timings`): a
+        # "✓ succeeded (took 0 ms)" under a table is noise. Failures still say so.
+        self.summary = summary
 
 
 BUILTIN = "built-in"  # origin of built-in tasks

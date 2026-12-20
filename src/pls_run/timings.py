@@ -1,17 +1,23 @@
-"""How long tasks took before, for the progress bar in the status line.
+"""How long tasks took before: for the progress bar in the status line and
+for `pls timings`.
 
 Kept apart from the task cache (cache.py): there a failure removes the entry,
 here we want the history of successful runs. Arguments are part of the key,
 because `simulate --map 7` and `simulate --stats 100` take very different
 times (variant A, decided with Dani on 20.12.2026).
+
+The file maps each key to {"runs": [seconds, ...], "last": "YYYY-MM-DD HH:MM"}.
 """
 
 from __future__ import annotations
 
+import time
+
 from .state import read_json, write_json
 
 TIMINGS_FILE = "timings.json"
-KEEP_RUNS = 5  # per key; the median of these is the estimate
+KEEP_RUNS = 20  # per key, for the statistics in `pls timings`
+ESTIMATE_RUNS = 5  # the bar uses only the latest, so that it follows changes
 KEEP_KEYS = 200  # runs with tokens or file names as arguments are often unique
 
 
@@ -19,27 +25,63 @@ def key(name: str, args: list[str]) -> str:
     return " ".join([name, *args])
 
 
+def median(values: list[float]) -> float:
+    v = sorted(values)
+    mid = len(v) // 2
+    return v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
+
+
+def _runs(entry) -> list[float]:
+    if isinstance(entry, dict):
+        entry = entry.get("runs")
+    if isinstance(entry, list):  # also the first format of 20.12.2026: a bare list
+        return [r for r in entry if isinstance(r, (int, float))]
+    return []
+
+
 def estimate(root: str, k: str) -> float | None:
-    """Expected seconds: the median of the last runs, so that one run under
+    """Expected seconds: the median of the latest runs, so that one run under
     load does not throw it off. None if the task never succeeded before."""
-    runs = read_json(root, TIMINGS_FILE).get(k)
-    if not isinstance(runs, list) or not runs:
-        return None
-    runs = sorted(runs)
-    mid = len(runs) // 2
-    return runs[mid] if len(runs) % 2 else (runs[mid - 1] + runs[mid]) / 2
+    runs = _runs(read_json(root, TIMINGS_FILE).get(k))[-ESTIMATE_RUNS:]
+    return median(runs) if runs else None
 
 
 def record(root: str, k: str, seconds: float):
     # Read again and change only our own entry, as the task cache does:
     # another pls may have written meanwhile.
     data = read_json(root, TIMINGS_FILE)
-    runs = data.pop(k, None)
-    runs = runs if isinstance(runs, list) else []
-    data[k] = (runs + [round(seconds, 2)])[-KEEP_RUNS:]  # last, so newest
+    runs = _runs(data.pop(k, None))
+    data[k] = {  # inserted last, so the dict order is least recent first
+        "runs": (runs + [round(seconds, 2)])[-KEEP_RUNS:],
+        "last": time.strftime("%Y-%m-%d %H:%M"),
+    }
     for old in list(data)[: max(0, len(data) - KEEP_KEYS)]:
-        del data[old]  # dicts keep insertion order: the least recent go first
+        del data[old]
     try:
         write_json(root, TIMINGS_FILE, data)
     except OSError:
         pass  # only a nicer status line is lost
+
+
+def table(root: str, prefix: str = "",
+          min_seconds: float = 1.0) -> tuple[list[tuple[float, list[str]]], int]:
+    """Rows for `pls timings` as (median, cells), slowest first, and how many were left
+    out for being faster than `min_seconds`. Median and min/max rather than
+    mean ± standard deviation: run times scatter upwards only (load), and one
+    run at 50 s among 13 s ones turns the mean into a time no run took."""
+    from .ui import duration
+
+    rows, hidden = [], 0
+    for k, entry in read_json(root, TIMINGS_FILE).items():
+        runs = _runs(entry)
+        if not runs or not k.startswith(prefix):
+            continue
+        m = median(runs)
+        if m < min_seconds:
+            hidden += 1
+            continue
+        last = entry.get("last", "") if isinstance(entry, dict) else ""
+        rows.append((m, [k, duration(m), duration(min(runs)), duration(max(runs)),
+                         str(len(runs)), last]))
+    rows.sort(key=lambda r: -r[0])
+    return rows, hidden

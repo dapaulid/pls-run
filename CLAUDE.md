@@ -26,7 +26,7 @@ uv tool install --editable .                  # install pls and pls-run from thi
 | `src/pls_run/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`) |
 | `src/pls_run/state.py` | the `.pls/` folder: file stamps (size, mtime), atomic JSON writes with a per-process temp file |
 | `src/pls_run/commands.py` | splits a command line (whitespace and quotes, no escapes, same on every OS) |
-| `src/pls_run/timings.py` | earlier run times per task and arguments (`.pls/timings.json`), median as estimate for the progress bar |
+| `src/pls_run/timings.py` | earlier run times per task and arguments (`.pls/timings.json`), median as estimate for the progress bar, table for `pls timings` |
 | `src/pls_run/ui.py` | colors, symbols, status line with progress bar, UTF-8 when piped |
 | `tests/test_pls.py` | end-to-end tests: temp project, runs `python -m pls_run` |
 
