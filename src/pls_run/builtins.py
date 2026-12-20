@@ -14,8 +14,8 @@ import stat
 import subprocess
 import sys
 
-from .cache import STATE_DIR
-from .config import BUILTIN, Config, Task
+from .config import BUILTIN, CONFIG_CACHE, Config, Task
+from .state import STATE_DIR
 from .ui import BOLD, DIM, RED, YELLOW, Ui, interactive
 
 BUILD_DIR = "build"
@@ -71,8 +71,10 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         for line in preview.stdout.splitlines() if line.strip()
     ]
     # git does not list our state folder (its .gitignore ignores itself).
+    # It does not count if it holds only the config cache: every pls run
+    # writes that one again, so clean-all would never say "nothing to remove".
     state = os.path.join(config.root, STATE_DIR)
-    if os.path.isdir(state) and f"{STATE_DIR}/" not in paths:
+    if _has_state(state) and f"{STATE_DIR}/" not in paths:
         paths.append(f"{STATE_DIR}/")
     if not paths:
         ui.line(ui.paint("nothing to remove (no ignored files)", DIM))
@@ -100,6 +102,13 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
     _remove_tree(state)
     ui.line(f"removed {len(paths)} path(s)")
     return 0
+
+
+def _has_state(state: str) -> bool:
+    try:
+        return bool(set(os.listdir(state)) - {".gitignore", CONFIG_CACHE})
+    except OSError:
+        return False
 
 
 def _git(config: Config, *args: str) -> subprocess.CompletedProcess:

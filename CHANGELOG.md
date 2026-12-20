@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Starts about 25 ms faster (about 112 instead of 137 ms): an unchanged `pls.yml` is read from `.pls/config.json` instead of being parsed again
 - `pls release` pushes quietly: one line instead of git's progress output (errors and prompts still show)
 
 ## 0.1.1 – Colors in cmd.exe

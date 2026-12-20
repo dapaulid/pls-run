@@ -15,19 +15,9 @@ import json
 import os
 
 from .config import Task
+from .state import read_json, stamp, write_json
 
-STATE_DIR = ".pls"
 CACHE_FILE = "cache.json"
-
-
-def state_dir(root: str) -> str:
-    path = os.path.join(root, STATE_DIR)
-    if not os.path.isdir(path):
-        os.makedirs(path, exist_ok=True)
-        # Keep our state out of git without touching the project's .gitignore.
-        with open(os.path.join(path, ".gitignore"), "w", encoding="utf-8") as f:
-            f.write("# created by pls\n*\n")
-    return path
 
 
 def _files(root: str, patterns: list[str]) -> list[str]:
@@ -43,8 +33,8 @@ def fingerprint(task: Task, root: str) -> str:
     h = hashlib.sha256()
     h.update(json.dumps([task.commands, task.shell]).encode())
     for p in _files(root, task.sources):
-        st = os.stat(os.path.join(root, p))
-        h.update(f"{p}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+        size, mtime = stamp(os.path.join(root, p))
+        h.update(f"{p}\0{size}\0{mtime}\n".encode())
     return h.hexdigest()
 
 
@@ -57,12 +47,7 @@ def outputs_exist(task: Task, root: str) -> bool:
 class Cache:
     def __init__(self, root: str):
         self.root = root
-        self.path = os.path.join(root, STATE_DIR, CACHE_FILE)
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                self.data: dict[str, str] = json.load(f)
-        except (OSError, ValueError):
-            self.data = {}
+        self.data: dict[str, str] = read_json(root, CACHE_FILE)
 
     def up_to_date(self, task: Task, fp: str) -> bool:
         return self.data.get(task.name) == fp and outputs_exist(task, self.root)
@@ -77,8 +62,6 @@ class Cache:
             self._save()
 
     def _save(self):
-        state_dir(self.root)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=1, sort_keys=True)
-        os.replace(tmp, self.path)  # atomic: never a half-written cache
+        # Errors are not swallowed here: if forget() could not write, the
+        # old entry would survive and a failed task would count as up to date.
+        write_json(self.root, CACHE_FILE, self.data, sort_keys=True)

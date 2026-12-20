@@ -62,6 +62,30 @@ Not done (for now): the last line of output in the summary. In economy1267 the l
 
 Fingerprint = commands plus path, size and modification time of each source file. Up to date when the fingerprint matches the last successful run and every `outputs` pattern matches a file. A failure clears the entry. Size and mtime rather than content hashes, for speed; `pls -f` when in doubt.
 
+## Config cache (`.pls/config.json`)
+
+Added 20.12.2026. Importing yaml was 25 of the 70 ms pls adds to a bare Python start. Now the result of parsing each YAML file is kept as JSON, keyed by the file's absolute path and stamped with its size and mtime (like `sources`). json is imported anyway, so a hit costs almost nothing.
+
+Measured (median of 40 alternating runs, economy1267's `pls.yml`, Windows, Python 3.12): `pls` 137 ms before, 113 ms after; bare Python is about 55 ms.
+
+| Possible saving (measured 20.12.2026) | ms |
+|---|---|
+| yaml (this cache) | 25 |
+| dataclasses (pulls in inspect, ast, dis) | 15 |
+| hashlib and difflib, imported only when needed | 8 |
+
+Design, and why:
+
+* Only parsing is cached, per file. All checks run every time, so messages and behavior do not depend on the cache, built-in tasks (which hold Python functions) need nothing, and includes need no dependency tracking: each file has its own stamp, and the list of includes is in the parent's (cached) data.
+* Written only after the whole config passed all checks. JSON turns every key into text: a task named `no:` (False in YAML) would come back as `"false"` and slip through the "is not text" check. Checked data holds only text keys, text, lists of text, booleans and null, which survive JSON unchanged. Errors are never cached.
+* stat before reading. If the file changes in between, the new content is stored with the old stamp (one extra parse next time). The other order would store old content with the new stamp and keep it.
+* No `sort_keys`: task order matters (listing, overrides).
+* Written only after a parse, so an ordinary start writes nothing. Failed writes are ignored (read-only folder); the cache is only a speed-up. The version of pls and a format number (`CACHE_FORMAT`) are stored; a mismatch empties it.
+* `-f` does not bypass it (it means "run the task anyway", something else); `pls clean-all` removes it. `clean-all` does not count `.pls/` when it holds only this file, since every run writes it again.
+* Temp files for atomic writes carry the process id (`config.json.<pid>.tmp`), for this cache and the task cache: `pls dev` and `pls test` can run at the same time.
+
+Rejected: caching the whole parsed config (would need include tracking and cannot store built-in tasks); `marshal` instead of JSON (binary, hardly faster, json is loaded anyway).
+
 ## Built-in tasks instead of a shared file
 
 First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collaboration repo, copied into each project. Rejected (20.12.2026): CI cannot read the private repo, and copies go stale. Since pls is our own tool, shared tasks are built in (`builtins.py`), updated with `uv tool upgrade pls-run`, and a project overrides one with a task of the same name.
@@ -88,6 +112,7 @@ Details: one `git push --atomic origin main v2.1 main:refs/heads/release`, so ei
 
 ## Ideas (not done)
 
-* Startup: importing pls takes about 67 ms (measured with `python -X importtime`), of which yaml 22 ms and dataclasses 15 ms. Possible: cache the parsed `pls.yml` as JSON (skips yaml), plain classes instead of dataclasses.
+* Startup: yaml is skipped since 20.12.2026 (see Config cache). Left: plain classes instead of dataclasses (about 15 ms), hashlib and difflib only when needed (about 8 ms).
+* Task cache: two pls running at once each rewrite the whole `.pls/cache.json` from what they read at their start. One can bring back an entry the other just removed after a failure, so a failed task could count as up to date. Rare; possible fixes: re-read before writing, or one file per task.
 * Running deps in parallel.
 * Branch names `main`, `release` and remote `origin` are fixed; make them configurable if a project needs it.

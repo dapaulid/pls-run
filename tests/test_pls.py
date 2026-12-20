@@ -395,5 +395,94 @@ class ConfigTest(unittest.TestCase):
             p.close()
 
 
+class ConfigCacheTest(unittest.TestCase):
+    """The parsed pls.yml is kept in .pls/config.json (see config._ParseCache)."""
+
+    FILES = {
+        # zeta before alpha: the cache must keep the order, not sort it
+        "pls.yml": """
+            include: [shared/common.yml]
+            tasks:
+              zeta:
+                desc: last letter
+                run: 'PY -c pass'
+              alpha:
+                desc: first letter
+                deps: [zeta]
+            """,
+        "shared/common.yml": """
+            tasks:
+              common:
+                desc: shared one
+                run: 'PY -c pass'
+            """,
+    }
+
+    def setUp(self):
+        self.p = Project(self.FILES)
+        self.addCleanup(self.p.close)
+        self.cache_file = os.path.join(self.p.dir, ".pls", "config.json")
+
+    def list_tasks(self) -> tuple[str, bool]:
+        """Lists the tasks in a fresh process; returns output and whether yaml was imported."""
+        code = (
+            "import sys; from pls_run.cli import main; main([]); "
+            "print('yaml imported:', 'yaml' in sys.modules)"
+        )
+        env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
+        r = subprocess.run(
+            [sys.executable, "-c", code], cwd=self.p.dir, env=env,
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out, flag = r.stdout.rsplit("yaml imported: ", 1)
+        return out, flag.strip() == "True"
+
+    def test_hit_skips_yaml_and_gives_the_same(self):
+        first, parsed = self.list_tasks()
+        self.assertTrue(parsed)
+        self.assertTrue(os.path.isfile(self.cache_file))
+        second, parsed = self.list_tasks()
+        self.assertFalse(parsed)
+        self.assertEqual(first, second)
+        self.assertRegex(second, r"(?s)common.*zeta.*alpha")  # includes come first
+        self.assertEqual(
+            [f for f in os.listdir(os.path.dirname(self.cache_file)) if f.endswith(".tmp")],
+            [],
+        )
+
+    def test_change_in_included_file_is_seen(self):
+        self.list_tasks()
+        self.p.write("shared/common.yml", """
+            tasks:
+              common:
+                desc: changed and longer
+                run: 'PY -c pass'
+            """)
+        out, parsed = self.list_tasks()
+        self.assertTrue(parsed)
+        self.assertIn("changed and longer", out)
+        self.assertFalse(self.list_tasks()[1])
+
+    def test_errors_are_not_cached(self):
+        self.list_tasks()
+        before = open(self.cache_file, encoding="utf-8").read()
+        self.p.write("pls.yml", "tasks:\n  no:\n    run: 'x'\n")
+        for _ in range(2):  # the same message every time, from real parsing
+            r = self.p.pls()
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("is not text", r.stderr)
+        self.assertEqual(open(self.cache_file, encoding="utf-8").read(), before)
+
+    def test_broken_or_old_cache_is_ignored(self):
+        self.list_tasks()
+        for text in ("not json {", '{"format": 0, "files": {}}', "[]"):
+            with open(self.cache_file, "w", encoding="utf-8") as f:
+                f.write(text)
+            out, parsed = self.list_tasks()
+            self.assertTrue(parsed)
+            self.assertIn("first letter", out)
+
+
 if __name__ == "__main__":
     unittest.main()

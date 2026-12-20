@@ -11,8 +11,9 @@ import time
 from dataclasses import dataclass
 
 from . import commands
-from .cache import Cache, fingerprint, state_dir
+from .cache import Cache, fingerprint
 from .config import Config, ConfigError, Task
+from .state import state_dir
 from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, duration
 
 TAIL_LINES = 50  # lines of output shown when a command fails

@@ -12,9 +12,10 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable
 
-import yaml
+from . import __version__, commands
+from .state import read_json, stamp, write_json
 
-from . import commands
+# yaml is imported only when a file must really be parsed (see _ParseCache).
 
 FILENAME = "pls.yml"
 
@@ -72,7 +73,8 @@ def load(path: str) -> Config:
 
     # Built-in tasks first, so that included files and pls.yml override them.
     tasks: dict[str, Task] = {t.name: t for t in builtin_tasks()}
-    _load_file(os.path.abspath(path), root, tasks, stack=[])
+    cache = _ParseCache(root)
+    _load_file(os.path.abspath(path), root, tasks, stack=[], cache=cache)
     for task in tasks.values():
         for dep in task.deps:
             if dep not in tasks:
@@ -80,16 +82,94 @@ def load(path: str) -> Config:
                     f"{task.origin}: task '{task.name}': unknown dependency '{dep}'"
                     + suggest(dep, tasks)
                 )
+    cache.save()  # only now: everything stored has passed all checks
     return Config(root=root, path=os.path.abspath(path), tasks=tasks)
+
+
+# --- Cache of parsed files ----------------------------------------------------
+
+CONFIG_CACHE = "config.json"
+
+# Raise when parsing changes (say, a new constructor in _yaml_loader): an
+# editable install keeps its version number, so old entries would survive.
+CACHE_FORMAT = 1
+
+
+class _ParseCache:
+    """Remembers what YAML parsing returned for each file, by size and mtime.
+
+    Importing yaml is about a third of the start time (25 of 70 ms). With an
+    unchanged pls.yml we read the parsed data from JSON instead; json is loaded
+    anyway. Only parsing is skipped: all checks still run on the data, so
+    messages and behavior are the same with and without the cache.
+
+    The cache is written only after the whole config passed all checks. This
+    matters: JSON turns every key into text, so a task named `no:` (False in
+    YAML) would come back as "false" and slip through the "is not text" check.
+    Data that passed the checks holds only text keys, text, lists of text,
+    true/false and null, which survive JSON unchanged. Errors are never cached.
+    """
+
+    def __init__(self, root: str):
+        self.root = root
+        data = read_json(root, CONFIG_CACHE)
+        valid = data.get("format") == CACHE_FORMAT and data.get("pls") == __version__
+        self.files: dict = data.get("files", {}) if valid else {}
+        self.used: dict = {}  # what this load read; replaces files when saved
+        self.parsed = False
+
+    def read(self, path: str, shown: str):
+        # stat first, then read. If the file changes in between, we store the
+        # new content with the old stamp, which costs one more parse next time.
+        # The other order would store the old content with the new stamp and
+        # keep serving it until the file changes again.
+        try:
+            st = stamp(path)
+        except OSError:
+            st = None  # _read_yaml reports the error
+        entry = self.files.get(path)
+        if st is not None and isinstance(entry, dict) and entry.get("stamp") == st:
+            data = entry.get("data")
+        else:
+            data = _read_yaml(path, shown)
+            self.parsed = True
+        if st is not None:
+            self.used[path] = {"stamp": st, "data": data}
+        return data
+
+    def save(self):
+        # Write only after a parse or when a file is no longer included, so an
+        # ordinary start does not write at all.
+        if not self.parsed and self.used.keys() == self.files.keys():
+            return
+        state = {"format": CACHE_FORMAT, "pls": __version__, "files": self.used}
+        try:
+            # No sort_keys: the order of tasks matters (listing, overrides).
+            write_json(self.root, CONFIG_CACHE, state)
+        except OSError:
+            pass  # only a speed-up; a read-only folder must not break pls
 
 
 # --- YAML loading -----------------------------------------------------------
 
-_Base = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # the C loader is faster
+_loader = None
 
 
-class _Loader(_Base):  # type: ignore[misc, valid-type]
-    pass
+def _yaml_loader():
+    global _loader
+    if _loader is None:
+        import yaml
+
+        base = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # the C loader is faster
+
+        class Loader(base):  # type: ignore[misc, valid-type]
+            pass
+
+        Loader.add_constructor(
+            yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping_without_duplicates
+        )
+        _loader = Loader
+    return _loader
 
 
 def _mapping_without_duplicates(loader, node, deep=False):
@@ -104,15 +184,13 @@ def _mapping_without_duplicates(loader, node, deep=False):
     return loader.construct_mapping(node, deep)
 
 
-_Loader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping_without_duplicates
-)
-
-
 def _read_yaml(path: str, shown: str):
+    import yaml
+
+    loader = _yaml_loader()
     try:
         with open(path, encoding="utf-8") as f:
-            return yaml.load(f, Loader=_Loader)  # noqa: S506 (safe loader)
+            return yaml.load(f, Loader=loader)  # noqa: S506 (safe loader)
     except OSError as e:
         raise ConfigError(f"{shown}: cannot read: {e.strerror}") from None
     except ConfigError as e:
@@ -121,11 +199,12 @@ def _read_yaml(path: str, shown: str):
         raise ConfigError(f"{shown}: invalid YAML: {e}") from None
 
 
-def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str]):
+def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str],
+               cache: _ParseCache):
     shown = os.path.relpath(path, root).replace(os.sep, "/")
     if path in stack:
         raise ConfigError(f"{shown}: include cycle")
-    data = _read_yaml(path, shown)
+    data = cache.read(path, shown)
     if data is None:
         data = {}
     if not isinstance(data, dict):
@@ -135,7 +214,7 @@ def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str]):
     # Included files first, so that our own tasks override theirs.
     for inc in _string_list(data.get("include", []), f"{shown}: include"):
         inc_path = os.path.normpath(os.path.join(os.path.dirname(path), inc))
-        _load_file(inc_path, root, tasks, stack + [path])
+        _load_file(inc_path, root, tasks, stack + [path], cache)
 
     raw_tasks = data.get("tasks", {}) or {}
     if not isinstance(raw_tasks, dict):

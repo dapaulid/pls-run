@@ -18,18 +18,20 @@ uv tool install --editable .                  # install pls and pls-run from thi
 | File | What |
 |---|---|
 | `src/pls_run/cli.py` | command line; options before the task name, everything after goes to the task |
-| `src/pls_run/config.py` | loads and strictly validates `pls.yml` (includes, unknown/duplicate keys, YAML traps) |
+| `src/pls_run/config.py` | loads and strictly validates `pls.yml` (includes, unknown/duplicate keys, YAML traps); caches parsed files in `.pls/config.json` so yaml is not imported when nothing changed |
 | `src/pls_run/runner.py` | dependency order, running commands, buffering, failure output, summary |
 | `src/pls_run/builtins.py` | built-in tasks (`clean`, `clean-all`); convention: generated files go into `build/` |
 | `src/pls_run/release.py` | `pls release`: version from CHANGELOG.md, checks, tag, atomic push; loaded only when used |
-| `src/pls_run/cache.py` | fingerprints for `sources`/`outputs`, state in `.pls/` |
+| `src/pls_run/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`) |
+| `src/pls_run/state.py` | the `.pls/` folder: file stamps (size, mtime), atomic JSON writes with a per-process temp file |
 | `src/pls_run/commands.py` | splits a command line (whitespace and quotes, no escapes, same on every OS) |
 | `src/pls_run/ui.py` | colors, symbols, status line, UTF-8 when piped |
 | `tests/test_pls.py` | end-to-end tests: temp project, runs `python -m pls_run` |
 
 ## Rules
 
-* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily.
+* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: it is a third of the start and the config cache exists to skip it (a test checks).
+* When YAML parsing changes (loader, constructors), raise `CACHE_FORMAT` in `config.py`, or old cache entries survive in editable installs.
 * Only dependency is PyYAML. Python 3.10 or newer.
 * Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).
 * New keys in `pls.yml` need validation in `config.py`, a test, and a row in the README table.
