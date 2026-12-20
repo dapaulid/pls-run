@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 – pls init
 
 - New built-in task `pls init`: writes a first `pls.yml` (npm scripts, Python tests, `check`); without a `pls.yml`, pls points to it
 - Fix: with `output: live` or `stream`, a missing program showed only `✗ FAILED`; now it says `command not found: ...`
