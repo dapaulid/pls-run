@@ -59,7 +59,15 @@ class Ui:
 
     def line(self, text: str = ""):
         self.clear_status()
-        self.out.write(text + "\n")
+        self._write(text + "\n")
+
+    def _write(self, text: str):
+        # Child processes share our console and may switch ANSI processing
+        # off again when they exit (git does in cmd.exe). So on a Windows
+        # console we switch it on before every write; that costs microseconds.
+        if os.name == "nt" and self.tty and "\033[" in text:
+            _enable_windows_ansi(self.out)
+        self.out.write(text)
         self.out.flush()
 
     def status(self, text: str):
@@ -69,14 +77,12 @@ class Ui:
         width = shutil.get_terminal_size((80, 20)).columns - 1
         if len(text) > width:
             text = text[: width - 1] + "…"
-        self.out.write("\r\033[K" + text)
-        self.out.flush()
+        self._write("\r\033[K" + text)
         self._status_shown = True
 
     def clear_status(self):
         if self._status_shown:
-            self.out.write("\r\033[K")
-            self.out.flush()
+            self._write("\r\033[K")
             self._status_shown = False
 
 

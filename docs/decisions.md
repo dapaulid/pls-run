@@ -24,6 +24,8 @@ Dani knows Python best for tooling (also C/C++, JS/TS). Go would start faster (a
 
 `uv tool install git+https://github.com/dapaulid/pls-run`. Isolated environment, PyYAML comes along. CI installs it the same way. Package name `pls-run`, commands `pls` and `pls-run`.
 
+Projects install it in CI from the `release` branch (`pipx install git+https://github.com/dapaulid/pls-run@release`), not from a tag (20.12.2026): while pls is young, pinning a tag would mean editing every project's CI on each release. A release has passed pls's own tests. Switch to tags once pls is stable and used more widely.
+
 Rejected: keeping it only local (it would lie around and be forgotten); publishing to PyPI (not needed for now).
 
 ## Name

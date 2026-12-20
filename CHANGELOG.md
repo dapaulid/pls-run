@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: colors in cmd.exe after git ran (showed as ←[32m)
+
 ## 0.1.0 – First version
 
 - Tasks in `pls.yml`: `run`, `deps`, `desc`, `include`, strict checks against YAML traps
