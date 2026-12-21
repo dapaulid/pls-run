@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-pls (package `pls-run`): a small task runner in Python. Reads `pls.yml`, runs tasks, buffers output and shows it only on failure, prints a summary with time. User docs in `README.md`, design decisions and rejected alternatives in `docs/decisions.md` (one section per topic: read the one you work on), parked ideas in `docs/ideas.md`.
+pls (package `pls-run`): a small task runner in Python. Reads `pls.yml`, runs tasks, buffers output and shows it only on failure, prints a summary with time. User docs in `README.md`, design decisions and rejected alternatives in `docs/decisions.md` (one section per topic: read the one you work on), parked ideas in `docs/ideas.md`, designs of larger features in `docs/design/` (one file each, with a status line; it stays there once built).
 
 How Dani and Claude work together is in Dani's private repo `claude-collaboration` (loaded via `~/.claude/CLAUDE.md`). Everything in this repo is English.
 
