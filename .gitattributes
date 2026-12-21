@@ -1,0 +1,2 @@
+# Same line endings (LF) everywhere, on Windows and Linux alike.
+* text=auto eol=lf
