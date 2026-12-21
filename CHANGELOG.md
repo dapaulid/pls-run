@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New `report` for a task: values pulled out of the output with regular expressions, shown above the last line, with expectations (`equals`, `tolerance`, `min`, `max`) that fail the task when missed
+
 ## 0.4.0 – pls init
 
 - New built-in task `pls init`: writes a first `pls.yml` (npm scripts, Python tests, `check`); without a `pls.yml`, pls points to it

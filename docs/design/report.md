@@ -1,6 +1,6 @@
 # Report: values from the output, with expectations
 
-Status: draft (21.12.2026, Dani and Claude). Not built yet.
+Status: built 21.12.2026 (Dani and Claude), not released yet.
 
 ## Why
 
@@ -49,7 +49,7 @@ Why these choices:
 * **If the command itself failed**, missing values are shown but not judged again: it may have stopped before printing them.
 * **Expectations decide like the exit code**: a task with a missed expectation fails, pls exits with 1, the task cache forgets it.
 * **Colors and `\r`**: ANSI escape codes are removed before matching (`stream` sets `FORCE_COLOR`, and `Pressure: (\S+)` would no longer match), `\r` counts as a line end (counters that overwrite their line).
-* **`re` is imported only when a task has a report**: it costs about 11 ms at startup (see `decisions.md`).
+* **`re` is imported only when a task has a report** (`report.py` is loaded only then): it costs about 11 ms at startup (see `decisions.md`). So `pls.yml` checks the structure of a report, but a pattern is compiled only when the task runs; an invalid one stops pls there with exit code 2, like any config error. Found while building: on Dani's Windows machine Python imports `re` at startup anyway (even `python -c "import sys"`, probably a `.pth` file in site-packages), so the saving does not show there; it may elsewhere (CI, Linux).
 
 ## Which output modes
 
@@ -122,8 +122,9 @@ A task skipped as up to date shows the report of its last successful run: it is 
 
 Rejected: reading progress from the output (`[12/100]`) for the progress bar (Dani, 21.12.2026). Our estimate from earlier runs works well except on the first run and is universal; many tools' own progress figures are wrong anyway.
 
+* Rows in the order of `pls.yml`, failed ones too, so the report always looks the same (Dani).
+* Long lists show the first 20 entries, then `… 30 more, see .pls/logs/measure.log`.
+
 ## Open
 
-* The order of rows: as in `pls.yml` (proposed), or failed ones first?
-* Long lists: cut after some number of entries with "… 30 more, see .pls/logs/measure.log"? Proposed: 20.
 * Should `pls timings`-like data (the values over several runs) be kept? Not planned; would be a feature of its own.

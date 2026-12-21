@@ -19,8 +19,10 @@ from .state import read_json, stamp, write_json
 FILENAME = "pls.yml"
 
 TOP_KEYS = {"include", "tasks"}
-TASK_KEYS = {"desc", "run", "deps", "output", "shell", "sources", "outputs"}
+TASK_KEYS = {"desc", "run", "deps", "output", "shell", "sources", "outputs", "report"}
 OUTPUT_MODES = ("on-error", "live", "stream")
+REPORT_KEYS = {"match", "take", "equals", "tolerance", "min", "max", "optional"}
+TAKES = ("last", "first", "all", "count")
 
 
 class ConfigError(Exception):
@@ -43,6 +45,9 @@ class Task:
         self.shell = False
         self.sources: list[str] = []
         self.outputs: list[str] = []
+        # Values pulled out of the output, name -> {match, take, equals, ...},
+        # in the order of pls.yml (docs/design/report.md).
+        self.report: dict[str, dict] = {}
         # Built-in tasks run Python code instead of commands:
         # action(config, ui, args) -> exit code.
         self.action = action
@@ -114,7 +119,7 @@ class _ParseCache:
     matters: JSON turns every key into text, so a task named `no:` (False in
     YAML) would come back as "false" and slip through the "is not text" check.
     Data that passed the checks holds only text keys, text, lists of text,
-    true/false and null, which survive JSON unchanged. Errors are never cached.
+    numbers (report bounds), true/false and null, which survive JSON unchanged. Errors are never cached.
     """
 
     def __init__(self, root: str):
@@ -264,7 +269,95 @@ def _parse_task(name, raw, shown: str) -> Task:
         raise ConfigError(f"{where}: outputs needs sources (to know when to rebuild)")
     if not task.commands and not task.deps:
         raise ConfigError(f"{where}: needs run or deps")
+    task.report = _report(raw.get("report", {}), where)
+    if task.report:
+        if not task.commands:
+            raise ConfigError(f"{where}: report needs run (it reads the output)")
+        if task.output == "live":
+            # live hands the command the real terminal, so pls never sees
+            # the output (decided with Dani 21.12.2026, docs/design/report.md).
+            raise ConfigError(
+                f"{where}: report needs to read the output, which output: live "
+                f"does not; use output: stream (shows it as it happens too)"
+            )
     return task
+
+
+def _report(value, where: str) -> dict[str, dict]:
+    """Checks the report entries. The patterns are compiled only when the task
+    runs: compiling here would import re (11 ms) on every start."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where}: report must be a mapping of value names")
+    report: dict[str, dict] = {}
+    for name, spec in value.items():
+        if not isinstance(name, str):
+            raise ConfigError(
+                f"{where}: report name {name!r} is not text; put it in quotes"
+            )
+        at = f"{where}: report '{name}'"
+        if not isinstance(spec, dict):
+            raise ConfigError(f"{at}: expected {{ match: '...' }}, got {spec!r}")
+        _check_keys(spec, REPORT_KEYS, at)
+        if "match" not in spec:
+            raise ConfigError(f"{at}: needs match (a regular expression)")
+        _string(spec["match"], f"{at}: match")
+        take = _string(spec.get("take", "last"), f"{at}: take")
+        if take not in TAKES:
+            raise ConfigError(f"{at}: take must be one of {', '.join(TAKES)}, not '{take}'")
+        if "equals" in spec and not (isinstance(spec["equals"], str) or _is_number(spec["equals"])):
+            raise ConfigError(f"{at}: equals must be text or a number, got {spec['equals']!r}")
+        for key in ("tolerance", "min", "max"):
+            if key in spec and not _is_number(spec[key]):
+                raise ConfigError(f"{at}: {key} must be a number, got {spec[key]!r}")
+        if "tolerance" in spec:
+            if "equals" not in spec:
+                raise ConfigError(f"{at}: tolerance needs equals")
+            if spec["tolerance"] < 0:
+                raise ConfigError(f"{at}: tolerance must not be negative")
+        if "min" in spec and "max" in spec and spec["min"] > spec["max"]:
+            raise ConfigError(f"{at}: min is greater than max")
+        if not isinstance(spec.get("optional", False), bool):
+            raise ConfigError(f"{at}: optional must be true or false")
+        if spec.get("optional") and take in ("all", "count"):
+            raise ConfigError(f"{at}: optional has no effect with take: {take} (none found is 0)")
+        report[name] = spec
+    # ${name} must name a single value of the same report.
+    for name, spec in report.items():
+        equals = spec.get("equals")
+        if not isinstance(equals, str):
+            continue
+        for ref in _references(equals):
+            target = report.get(ref)
+            if target is None:
+                raise ConfigError(
+                    f"{where}: report '{name}': equals: unknown value '${{{ref}}}'"
+                    + suggest(ref, report)
+                )
+            if target.get("take", "last") not in ("first", "last") or ref == name:
+                raise ConfigError(
+                    f"{where}: report '{name}': equals: '${{{ref}}}' must be another "
+                    f"single value (take: first or last)"
+                )
+    return report
+
+
+def _references(text: str) -> list[str]:
+    """The names in `${name}`, found by hand: re would cost 11 ms at start."""
+    refs = []
+    i = text.find("${")
+    while i >= 0:
+        end = text.find("}", i)
+        if end < 0:
+            break
+        refs.append(text[i + 2:end])
+        i = text.find("${", end)
+    return refs
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _commands(value, where: str) -> list[str]:

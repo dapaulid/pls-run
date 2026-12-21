@@ -66,6 +66,9 @@ class Runner:
         self.verbose = verbose
         self.force = force
         self.cache = Cache(config.root)
+        # (task name, rows) of every task with a report, shown together above
+        # the last line (docs/design/report.md).
+        self.reports: list[tuple[str, list[dict]]] = []
 
     def run(self, name: str, args: list[str]) -> int:
         tasks = plan(self.config, name)
@@ -83,12 +86,14 @@ class Runner:
             if several and (task.commands or not outcome.ok):
                 self._task_line(task, outcome)
             if not outcome.ok:
+                self._show_reports()
                 self._summary(f"{self.ui.fail} {name} FAILED",
                               f"after {duration(time.perf_counter() - start)}, ended {_now()}",
                               RED, BOLD)
                 return outcome.code or 1
         if not several and not task.summary:
             return 0
+        self._show_reports()
         if not several and outcome.skipped:
             self._summary(f"{self.ui.ok} {name} is up to date", f"checked {_now()}", GREEN)
         else:
@@ -100,6 +105,22 @@ class Runner:
         """The last line: the result in color, the details in gray so that
         they do not distract from it."""
         self.ui.line(self.ui.paint(result, *codes) + " " + self.ui.paint(f"({detail})", DIM))
+
+    def _show_reports(self):
+        """All reports in one block above the last line, so that the last
+        line alone still says whether it worked (Dani)."""
+        if not self.reports:
+            return
+        from . import report
+
+        for text in report.render(self.ui, self.reports, self._log_shown):
+            self.ui.line(text)
+
+    def _log_path(self, task_name: str) -> str:
+        return os.path.join(state_dir(self.config.root), "logs", f"{task_name}.log")
+
+    def _log_shown(self, task_name: str) -> str:
+        return os.path.relpath(self._log_path(task_name), os.getcwd()).replace(os.sep, "/")
 
     def _task_line(self, task: Task, outcome: Outcome):
         ui = self.ui
@@ -123,39 +144,81 @@ class Runner:
         use_cache = bool(task.sources) and not args
         fp = fingerprint(task, self.config.root) if use_cache else ""
         if use_cache and not self.force and self.cache.up_to_date(task, fp):
+            rows = self.cache.report(task) if task.report else None
+            if rows:
+                self.reports.append((task.name, rows))  # from the last run
             return Outcome(ok=True, skipped=True)
 
         mode = "live" if self.verbose else task.output
-        if mode == "stream" and not (self.ui.tty and _isatty(sys.stdout)):
+        if mode == "live" and task.report:
+            # -v: a report needs to read the output, live never does
+            # (pls.yml cannot say live with a report, config.py refuses it).
+            mode = "stream"
+        if mode == "stream" and not self._terminal() and not task.report:
             # Without a terminal there is no status line, and the output is
             # best passed on untouched (no forced colors in a file or pipe).
+            # A report still needs the pipe.
             mode = "live"
         root = self.config.root
         timing_key = timings.key(task.name, args)
         expected = None if mode == "live" else timings.estimate(root, timing_key)
-        log_path = os.path.join(state_dir(root), "logs", f"{task.name}.log")
+        log_path = self._log_path(task.name)
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         start = time.perf_counter()
+        collected: list[bytes] = []  # output of all commands, for the report
         with open(log_path, "wb") as log:
             for i, line in enumerate(task.commands):
                 extra = args if i == len(task.commands) - 1 else []
                 log.write(f"$ {line}{' ' + ' '.join(extra) if extra else ''}\n".encode())
                 log.flush()
                 code, output = self._run_command(task, line, extra, mode, log, start, expected)
+                collected.append(output)
                 if code != 0:
                     seconds = time.perf_counter() - start
                     if use_cache:
                         self.cache.forget(task)
+                    # Missing values are not judged: the command may have
+                    # stopped before printing them.
+                    self._evaluate(task, collected, judge_missing=False)
                     if mode == "on-error":  # otherwise the output is on screen already
                         self._show_failure(task, line, output, log_path)
                     return Outcome(ok=False, code=code, seconds=seconds)
         seconds = time.perf_counter() - start
+        rows = self._evaluate(task, collected, judge_missing=True)
+        if rows is not None:
+            from . import report
+
+            if report.failed(rows):
+                # The command worked, an expectation did not: the report says
+                # what is wrong, so no output tail (Dani, 21.12.2026).
+                if use_cache:
+                    self.cache.forget(task)
+                return Outcome(ok=False, code=1, seconds=seconds)
+            rows = report.stored(rows)
         if use_cache:
-            self.cache.remember(task, fp)
+            self.cache.remember(task, fp, rows)
         # Only successful runs: a failure often stops early and would make
         # the next estimate too short.
         timings.record(root, timing_key, seconds)
         return Outcome(ok=True, seconds=seconds)
+
+    def _terminal(self) -> bool:
+        """Does pls write to a terminal (status line, forced colors)?"""
+        return self.ui.tty and _isatty(sys.stdout)
+
+    def _evaluate(self, task: Task, collected: list[bytes], judge_missing: bool):
+        """The report rows of a task, kept for the end; None without report."""
+        if not task.report:
+            return None
+        from . import report
+
+        text = b"".join(collected).decode("utf-8", errors="replace")
+        try:
+            rows = report.evaluate(task.report, text, judge_missing, f"{task.origin}: task '{task.name}'")
+        except report.ReportError as e:
+            raise ConfigError(str(e)) from None
+        self.reports.append((task.name, rows))
+        return rows
 
     def _command(self, task: Task, line: str, extra: list[str]):
         """What to hand to subprocess: a shell string or an argument list."""
@@ -183,7 +246,8 @@ class Runner:
 
         stream = mode == "stream"
         env = None
-        if stream and "FORCE_COLOR" not in os.environ and "NO_COLOR" not in os.environ:
+        if (stream and self._terminal()
+                and "FORCE_COLOR" not in os.environ and "NO_COLOR" not in os.environ):
             # The command now writes into a pipe and would leave out its
             # colors; many tools (Node among them) keep them with FORCE_COLOR.
             # Only here: pls itself writes to a terminal (see _run_task), and
@@ -196,6 +260,7 @@ class Runner:
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         chunks: list[bytes] = []
+        keep = not stream or bool(task.report)  # for the failure output or the report
         # Incremental, so that a character split between two reads stays whole.
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
@@ -208,7 +273,7 @@ class Runner:
                 log.write(data)
                 if stream:
                     self.ui.echo(decoder.decode(data))
-                else:
+                if keep:
                     chunks.append(data)
             if stream:
                 self.ui.echo(decoder.decode(b"", final=True))

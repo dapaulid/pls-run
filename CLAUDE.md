@@ -24,7 +24,8 @@ uv tool install --editable .                  # install pls and pls-run from thi
 | `src/pls_run/init.py` | `pls init`: a first pls.yml from npm scripts and Python tests; loaded only when used |
 | `src/pls_run/install.py` | `pls install`: npm install/link, uv tool install --editable; loaded only when used |
 | `src/pls_run/release.py` | `pls release`: version from CHANGELOG.md, checks, tag, atomic push; loaded only when used |
-| `src/pls_run/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`) |
+| `src/pls_run/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`), with the last report of a task |
+| `src/pls_run/report.py` | `report`: values from the output (regex), expectations, the block above the last line; loaded only when a task has one (imports `re`) |
 | `src/pls_run/state.py` | the `.pls/` folder: file stamps (size, mtime), atomic JSON writes with a per-process temp file |
 | `src/pls_run/commands.py` | splits a command line (whitespace and quotes, no escapes, same on every OS) |
 | `src/pls_run/timings.py` | earlier run times per task and arguments (`.pls/timings.json`), median as estimate for the progress bar, table for `pls timings` |

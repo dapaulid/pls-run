@@ -76,6 +76,7 @@ tasks:
 | `shell` | `true`: run each line through the system shell (`cmd` on Windows, `sh` elsewhere) for pipes and the like | `false` |
 | `sources` | glob patterns (`**` = any depth); the task is skipped if none of them changed since the last successful run | none |
 | `outputs` | glob patterns that must exist for the task to count as up to date | none |
+| `report` | values to pull out of the output and show above the last line, with optional expectations (see below); not with `output: live` | none |
 
 A task needs `run` or `deps` (or both).
 
@@ -91,6 +92,52 @@ Inside a command, `"..."` or `'...'` groups words into one argument. There are n
 ### Arguments
 
 Everything after the task name goes to the last command of that task: `pls view --map 7` runs `node scripts/run-ts.mjs scripts/view.ts --map 7`. Runs with arguments never use the cache.
+
+### Report
+
+For verbose tools: pull the few values that matter out of the output, show them above the last line, and check them.
+
+```yaml
+  measure:
+    run: 'measure.exe --all'
+    report:
+      setpoint:    { match: 'Setpoint: (\S+)' }
+      temperature: { match: 'Temperature: (\S+)', equals: '${setpoint}', tolerance: 0.5 }
+      pressure:    { match: 'Pressure: (\S+)', min: 900, max: 1100 }
+      skipped:     { match: 'skipped (\d+)', optional: true }
+      errors:      { match: '^ERROR (.*)', take: all, max: 0 }
+```
+
+```
+────────────────────────────────────────────────────────────
+report
+────────────────────────────────────────────────────────────
+setpoint     20.0
+temperature  23.1  (expected 20.0 ± 0.5)
+pressure     N/A   (expected a value)
+skipped      —
+errors       2     (expected at most 0)
+  · sensor 3 timeout
+  · sensor 7 timeout
+────────────────────────────────────────────────────────────
+✗ measure FAILED (after 4.2 s, ended 2026-12-21 21:45:12)
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `match` | regular expression (Python), searched in each line; the value is group 1, or the whole match without a group | required |
+| `take` | `last`, `first`, `all` (a list; the first 20 are shown), `count` (number of matching lines) | `last` |
+| `equals` | expected value, text or number; `${name}` is another value of the report | none |
+| `tolerance` | with `equals`: allowed difference | 0 |
+| `min`, `max` | bounds, inclusive; with `all` and `count` for the number of matches (`max: 0`: must not appear) | none |
+| `optional` | a value that is not found is no failure (shown as `—`) | `false` |
+
+* A missed expectation fails the task, even when the command succeeded; then the report says why, and no output tail is shown. A value that is not found counts as missed (red `N/A`), unless it is `optional` or the command itself failed (it may have stopped before printing it).
+* If both sides look like numbers they are compared as numbers (`20` equals `20.0`), otherwise as text.
+* Color codes are removed before matching, and `\r` counts as a line end.
+* With `deps`, all reports come together at the end, the task name in the first column.
+* A task that is up to date shows the report of its last run.
+* Works with `output: on-error` and `stream`, and with `pls -v`. Not with `output: live`, where the command writes to the terminal directly and pls never sees the output.
 
 ## Built-in tasks
 
