@@ -67,11 +67,11 @@ The report needs to read the output, so it works where pls reads through a pipe:
 
 ## Display
 
-Decided with Dani from three previews (21.12.2026). The last line always says only whether it worked, so that someone who wants nothing more reads only that line. The report comes before it, between dim rules, the title "report" dim too:
+Decided with Dani from three previews (21.12.2026). The last line always says only whether it worked, so that someone who wants nothing more reads only that line. The report comes before it, between dim rules, titled with the task that was called in the normal color and "report" dim (Dani, after trying it: reading from the top, one sees at once what it is about):
 
 ```
 ────────────────────────────────────────────────────────────
-report
+measure report
 ────────────────────────────────────────────────────────────
 setpoint     20.0
 temperature  23.1  (expected 20.0 ± 0.5)
@@ -97,7 +97,7 @@ With several tasks (deps), all reports come at the end, the task name as first c
 ```
 ✗ test: exit code 1
 ────────────────────────────────────────────────────────────
-report
+check report
 ────────────────────────────────────────────────────────────
 lint  warnings  0
 test  tests     42

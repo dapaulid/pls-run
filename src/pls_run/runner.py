@@ -86,14 +86,14 @@ class Runner:
             if several and (task.commands or not outcome.ok):
                 self._task_line(task, outcome)
             if not outcome.ok:
-                self._show_reports()
+                self._show_reports(name)
                 self._summary(f"{self.ui.fail} {name} FAILED",
                               f"after {duration(time.perf_counter() - start)}, ended {_now()}",
                               RED, BOLD)
                 return outcome.code or 1
         if not several and not task.summary:
             return 0
-        self._show_reports()
+        self._show_reports(name)
         if not several and outcome.skipped:
             self._summary(f"{self.ui.ok} {name} is up to date", f"checked {_now()}", GREEN)
         else:
@@ -106,14 +106,15 @@ class Runner:
         they do not distract from it."""
         self.ui.line(self.ui.paint(result, *codes) + " " + self.ui.paint(f"({detail})", DIM))
 
-    def _show_reports(self):
+    def _show_reports(self, name: str):
         """All reports in one block above the last line, so that the last
-        line alone still says whether it worked (Dani)."""
+        line alone still says whether it worked (Dani). Titled with the task
+        that was called, also when the values come from its deps."""
         if not self.reports:
             return
         from . import report
 
-        for text in report.render(self.ui, self.reports, self._log_shown):
+        for text in report.render(self.ui, name, self.reports, self._log_shown):
             self.ui.line(text)
 
     def _log_path(self, task_name: str) -> str:

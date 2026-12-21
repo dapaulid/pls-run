@@ -153,8 +153,10 @@ def stored(rows: list[dict]) -> list[dict]:
 # --- Display -------------------------------------------------------------------
 
 
-def render(ui: Ui, reports: list[tuple[str, list[dict]]], log_of) -> list[str]:
-    """The block above the last line: rule, "report", rule, the rows, rule.
+def render(ui: Ui, title: str, reports: list[tuple[str, list[dict]]], log_of) -> list[str]:
+    """The block above the last line: rule, "<task> report", rule, the rows,
+    rule. The task name in the normal color, so that reading from the top one
+    sees at once what the report is about (Dani); "report" dim.
     With several tasks their name is the first column, on its first row only
     (Dani's choice of three previews, 21.12.2026). `log_of(task)` gives the
     log path for "… N more"."""
@@ -166,7 +168,7 @@ def render(ui: Ui, reports: list[tuple[str, list[dict]]], log_of) -> list[str]:
     vw = max(len(_shown(r, dash)) for r in rows)
 
     line = ui.paint(rule * RULE_WIDTH, DIM)
-    out = [line, ui.paint("report", DIM), line]
+    out = [line, f"{title} {ui.paint('report', DIM)}", line]
     for task, task_rows in reports:
         for i, r in enumerate(task_rows):
             prefix = ""

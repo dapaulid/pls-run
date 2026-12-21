@@ -110,7 +110,7 @@ For verbose tools: pull the few values that matter out of the output, show them 
 
 ```
 ────────────────────────────────────────────────────────────
-report
+measure report
 ────────────────────────────────────────────────────────────
 setpoint     20.0
 temperature  23.1  (expected 20.0 ± 0.5)

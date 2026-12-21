@@ -646,7 +646,7 @@ class ReportTest(unittest.TestCase):
         p = self.measure("good")
         r = p.pls("measure")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("report\n" + "-" * 60, r.stderr.replace("─", "-"))
+        self.assertIn("\nmeasure report\n" + "-" * 60, r.stderr.replace("─", "-"))
         self.assertIn("temperature  20.3\n", r.stderr)
         self.assertIn("pressure     1013\n", r.stderr)
         self.assertIn("skipped      —\n", r.stderr)
@@ -711,6 +711,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("a  temperature  20.3\n   pressure     1013\nb  setpoint     20.0\n", r.stderr)
         self.assertEqual(r.stderr.count("report\n"), 1)
+        self.assertIn("\nboth report\n", r.stderr)  # the task that was called
 
     def test_stream_and_verbose_still_read_the_output(self):
         p = self.measure("good", "  output: stream\n")
