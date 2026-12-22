@@ -41,7 +41,11 @@ def _now() -> str:
 
 
 class Interrupted(Exception):
-    pass
+    """Ctrl+C. `output` is what the command had printed, if pls collected it."""
+
+    def __init__(self, output: bytes = b"") -> None:
+        super().__init__()
+        self.output = output
 
 
 def plan(config: Config, name: str) -> list[Task]:
@@ -191,7 +195,14 @@ class Runner:
                 extra = args if i == len(task.commands) - 1 else []
                 log.write(f"$ {line}{' ' + ' '.join(extra) if extra else ''}\n".encode())
                 log.flush()
-                code, output = self._run_command(task, line, extra, mode, log, start, expected)
+                try:
+                    code, output = self._run_command(task, line, extra, mode, log, start, expected)
+                except Interrupted as e:
+                    # Why was it stopped? Perhaps it seemed to hang: the last
+                    # lines often say what it waited for (Dani, 22.12.2026).
+                    if mode == "on-error" and e.output:
+                        self._show_failure(task, line, e.output, log_path)
+                    raise
                 collected.append(output)
                 if code != 0:
                     seconds = time.perf_counter() - start
@@ -331,7 +342,8 @@ class Runner:
                 reader.join(0.1)  # returns at once when the output ends
         except KeyboardInterrupt:
             self._stop(proc)
-            raise Interrupted() from None
+            reader.join(1)  # the rest of the output; not longer, a grandchild may hold the pipe
+            raise Interrupted(b"".join(chunks)) from None
         finally:
             if not reader.is_alive():  # the reader still uses it otherwise
                 pipe.close()

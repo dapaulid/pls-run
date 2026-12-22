@@ -75,6 +75,8 @@ Output that goes to a pipe is UTF-8 (Python on Windows would write in the ANSI c
 
 Always a summary: `✓ check succeeded (took 9.8 s, ended 2026-12-20 15:42:07)`, `✗ test FAILED (after ...)`, `⚠ test interrupted (after ...)` (yellow: Ctrl+C is not a failure), `✓ test is up to date (checked ...)`. The result is colored, the details in parentheses gray, so they do not distract from it. Date and time (ISO) since 20.12.2026, Dani's wish, so that Claude, who has no clock, always knows when it was. "ended" rather than "on": a bare time after the duration could be read as the start. "took" for success, "after" for failure and interruption (they did not get done).
 
+After Ctrl+C the last lines of the output are shown, as after a failure (22.12.2026). Reason: `pls coverage -f` gave `-f` to pytest, where it means "wait for changes", and seemed to hang; the log said so, the screen did not. Rejected: a hint when an option of pls follows the task name, not needed (Dani).
+
 `⚠` is followed by U+FE0E (text presentation): without it Windows Terminal drew a wide emoji that covered the space after it (seen by Dani 20.12.2026; tried `⚠`, `⚠︎`, `▲`, `!`).
 
 In the task list, built-in tasks have cyan names; the gray "(built-in)" stays for output without colors.

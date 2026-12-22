@@ -313,6 +313,7 @@ class PlsTest(unittest.TestCase):
                 self.interrupt(output)
 
     def interrupt(self, output: str) -> None:
+        import contextlib
         import io
         from unittest import mock
 
@@ -324,8 +325,19 @@ class PlsTest(unittest.TestCase):
               slow:
                 output: {output}
                 sources: [pls.yml]
-                run: 'PY -c "import time; time.sleep(20)"'
+                run: 'PY slow.py'
             """)
+        # The file says that the output is written: only then comes the Ctrl+C.
+        p.write(
+            "slow.py",
+            "import time\nprint('waiting for changes', flush=True)\n"
+            "open('ready', 'w').close()\ntime.sleep(20)\n",
+        )
+
+        def status(*_: object) -> None:
+            if output == "on-error" and os.path.exists(os.path.join(p.dir, "ready")):
+                raise KeyboardInterrupt
+
         wait = subprocess.Popen.wait
         waiting_for: list[subprocess.Popen] = []
 
@@ -340,12 +352,14 @@ class PlsTest(unittest.TestCase):
         runner = Runner(load(os.path.join(p.dir, "pls.yml")), Ui(out))
         with (
             mock.patch.object(subprocess.Popen, "wait", interrupted_wait),
-            mock.patch.object(
-                Ui, "status", side_effect=KeyboardInterrupt if output == "on-error" else None
-            ),
+            mock.patch.object(Ui, "status", status),
+            contextlib.chdir(p.dir),
+            contextlib.redirect_stdout(io.StringIO()) as shown,
         ):
             self.assertEqual(runner.run("slow", []), INTERRUPTED, output)
         self.assertIn("slow interrupted", out.getvalue())
+        # What it printed last tells why it seemed to hang. Live shows it anyway.
+        self.assertEqual(shown.getvalue(), "waiting for changes\n" if output == "on-error" else "")
         self.assertIsNotNone(waiting_for[0].poll(), "the command still runs")
         self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls", "cache.json")))
 
