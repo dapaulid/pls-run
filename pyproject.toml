@@ -20,6 +20,7 @@ pls-run = "pls_run.cli:main"
 dev = [
     "pytest>=9.2",
     "pytest-xdist>=3.9",
+    "ruff>=0.17.8",
 ]
 
 [tool.setuptools.dynamic]
@@ -31,3 +32,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 cache_dir = "build/.cache/pytest"
+
+[tool.ruff]
+line-length = 100
+cache-dir = "build/.cache/ruff"

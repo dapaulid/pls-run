@@ -1,6 +1,6 @@
 # Python toolchain: format, lint, typecheck, test, coverage, CI
 
-Status: planned 22.12.2026 (Dani and Claude), step 1 built, step 2 written (`.github/workflows/check.yml`) but not run on GitHub yet, the rest open. pls-run is the pilot for all our Python projects.
+Status: planned 22.12.2026 (Dani and Claude), steps 1 to 3 built, the rest open. pls-run is the pilot for all our Python projects.
 
 ## Why
 

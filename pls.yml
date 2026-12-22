@@ -1,4 +1,8 @@
 tasks:
+  format:
+    desc: format the code
+    run: 'uv run ruff format .'
+
   test:
     desc: all tests, in parallel (about 7 s)
     # 4 processes: measured faster than one per core (docs/design/toolchain.md)
