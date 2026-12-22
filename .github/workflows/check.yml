@@ -31,3 +31,6 @@ jobs:
           version: "0.14.0"
       # pls from this checkout, not an installed one: it checks itself.
       - run: uv run python -m pls_run -v check
+      # Runs the tests again, so only once per system.
+      - run: uv run python -m pls_run -v coverage
+        if: matrix.python == '3.15'

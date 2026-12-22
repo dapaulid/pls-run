@@ -1,6 +1,6 @@
 # Python toolchain: format, lint, typecheck, test, coverage, CI
 
-Status: planned 22.12.2026 (Dani and Claude), steps 1 to 5 built, the rest open. pls-run is the pilot for all our Python projects.
+Status: planned 22.12.2026 (Dani and Claude), steps 1 to 6 built, the rest open. pls-run is the pilot for all our Python projects.
 
 ## Why
 
@@ -57,7 +57,7 @@ tasks:
     deps: [lint, typecheck, test]
 ```
 
-`coverage` is not part of `check`, because it takes more than twice as long as `test`. CI runs it. `pls release` runs `check`, so a release gets lint and types for free.
+`coverage` is not part of `check`, because it takes about twice as long as `test`. CI runs it once per system, with the newest Python. `pls release` runs `check`, so a release gets lint and types for free.
 
 ## Measured (22.12.2026, Dani's Windows machine, in a copy)
 
@@ -93,7 +93,7 @@ One commit each, `pls check` green after every one. CI comes before the large ch
 | 3 | `style: format with ruff` | the one-time conversion of the old code, hash into `.git-blame-ignore-revs` afterwards. Later formatting goes into the normal commits |
 | 4 | `chore: lint with ruff` | tasks `format` and `lint`, fix the 20 findings and the import order |
 | 5 | `refactor: annotate everything, check types with ty` | `ANN` and task `typecheck`, startup time measured before and after |
-| 6 | `test: measure coverage` | task `coverage`, minimum 90 %; needs a few more tests (now 89 %) |
+| 6 | `test: measure coverage` | task `coverage`, minimum 90 %; needed more tests (89 % before); written for what can do damage: `clean-all` and `release` |
 | 7 | `docs: describe the toolchain` | `CLAUDE.md`, `README.md`, reasons to `decisions.md`, status here |
 
 ## Settings

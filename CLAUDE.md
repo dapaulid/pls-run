@@ -8,6 +8,7 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 
 ```bash
 pls check                                     # lint, types and all tests (pls runs on itself, see pls.yml)
+pls coverage                                  # all tests with coverage and the uncovered lines (in .pls/logs/coverage.log); minimum 90 %, checked in CI
 pls format                                    # format and apply safe lint fixes (ruff); goes into the same commit as the change
 uv run pytest -n 4                            # the same without pls (about 7 s); uv creates .venv from uv.lock
 uv run pytest -k report                       # only tests whose name contains "report"

@@ -19,6 +19,7 @@ pls-run = "pls_run.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=9.2",
+    "pytest-cov>=7.1",
     "pytest-xdist>=3.9",
     "ruff>=0.17.8",
     "ty>=1.5",
@@ -34,6 +35,17 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 cache_dir = "build/.cache/pytest"
+
+[tool.coverage.run]
+branch = true
+source = ["pls_run"]
+patch = ["subprocess"]  # most tests start pls as a process of its own
+data_file = "build/.cache/coverage/data"
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
 
 [tool.ty.rules]
 possibly-unresolved-reference = "error"  # off by default

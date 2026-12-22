@@ -23,6 +23,12 @@ tasks:
     run: 'uv run pytest -n 4'
     sources: [src/**, tests/**, pyproject.toml, uv.lock, CHANGELOG.md]
 
+  coverage:
+    desc: all tests with coverage, fails below the minimum in pyproject.toml (about 20 s)
+    run: 'uv run pytest -n 4 --cov'
+    report:
+      coverage %: { match: '^TOTAL.* (\S+)%' }
+
   check:
     desc: everything that must pass before a commit or release
     deps: [lint, typecheck, test]

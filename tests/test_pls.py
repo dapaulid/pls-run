@@ -342,6 +342,54 @@ class BuiltinTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls")))
         self.assertIn("nothing to remove", p.pls("clean-all").stderr)
 
+    def test_clean_removes_read_only_files(self) -> None:
+        # As git and npm leave them; Windows refuses to delete those at first.
+        p = self.project({"pls.yml": "tasks: {}\n", "build/locked.txt": "x"})
+        os.chmod(os.path.join(p.dir, "build", "locked.txt"), 0o444)
+        r = p.pls("clean")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(p.dir, "build")))
+
+    def test_clean_refuses_arguments(self) -> None:
+        p = self.project({"pls.yml": "tasks: {}\n", "build/out": "x"})
+        self.assertEqual(p.pls("clean", "src").returncode, 2)
+        self.assertEqual(p.pls("clean-all", "-y", "src").returncode, 2)
+        self.assertTrue(os.path.exists(os.path.join(p.dir, "build", "out")))
+
+    def test_clean_all_asks_first(self) -> None:
+        """Only a clear yes deletes anything."""
+        import io
+        from unittest import mock
+
+        from pls_run.builtins import clean_all
+        from pls_run.ui import Ui
+
+        p = self.project(
+            {"pls.yml": "tasks: {}\n", ".gitignore": "secret.env\n", "secret.env": "x"}
+        )
+        subprocess.run(["git", "init", "-q"], cwd=p.dir, check=True)
+        config = load(os.path.join(p.dir, "pls.yml"))
+        secret = os.path.join(p.dir, "secret.env")
+
+        for answer in ("", "n", "yess", EOFError, KeyboardInterrupt, "Y"):
+            out = io.StringIO()
+            with (
+                mock.patch("pls_run.builtins.interactive", return_value=True),
+                mock.patch("builtins.input", side_effect=[answer]),
+            ):
+                code = clean_all(config, Ui(out), [])
+            self.assertIn("secret.env", out.getvalue())  # shown before the question
+            deleted = answer == "Y"
+            self.assertEqual(code, 0 if deleted else 1, answer)
+            self.assertEqual(os.path.exists(secret), not deleted, answer)
+
+    def test_clean_all_without_git_removes_nothing(self) -> None:
+        p = self.project({"pls.yml": "tasks: {}\n", ".gitignore": "a.txt\n", "a.txt": "x"})
+        r = p.pls("clean-all", "-y")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not a git repository", r.stderr)
+        self.assertTrue(os.path.exists(os.path.join(p.dir, "a.txt")))
+
     def test_without_pls_yml_only_init_works(self) -> None:
         p = self.project({})
         for args in [(), ("clean",)]:
@@ -581,6 +629,84 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("check failed, nothing tagged", out)
         self.assertEqual(self.git("tag"), "")
+
+    def ready(self) -> None:
+        """A repo that could be released as 1.0."""
+        self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0\n"})
+        self.git("push", "-q", "origin", "main")
+
+    def assert_refused(self, message: str) -> None:
+        tags = self.git("tag"), self.git("tag", cwd=self.remote)
+        code, out = self.release()
+        self.assertEqual(code, 1, out)
+        self.assertIn(message, out)
+        self.assertEqual((self.git("tag"), self.git("tag", cwd=self.remote)), tags)
+
+    def test_failed_push_leaves_no_tag(self) -> None:
+        self.ready()
+        nowhere = os.path.join(self.tmp.name, "nowhere.git")
+        self.git("remote", "set-url", "--push", "origin", nowhere)
+        code, out = self.release()
+        self.assertNotEqual(code, 0)
+        self.assertIn("push failed, nothing changed on origin", out)
+        self.assertEqual(self.git("tag"), "")
+
+        # So a second try works once the cause is gone.
+        self.git("remote", "set-url", "--push", "origin", self.remote)
+        code, out = self.release()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git("tag", cwd=self.remote), "v1.0")
+
+    def test_refuses_without_changelog_or_version(self) -> None:
+        self.commit({"pls.yml": "tasks: {}\n"})
+        self.assert_refused("no CHANGELOG.md")
+        self.commit({"CHANGELOG.md": "# Changelog\n"})
+        self.assert_refused("no '## <version>' section")
+
+    def test_refuses_other_branch(self) -> None:
+        self.ready()
+        self.git("checkout", "-q", "-b", "feature")
+        self.assert_refused("on branch 'feature'")
+
+    def test_refuses_when_remote_is_ahead_or_gone(self) -> None:
+        self.ready()
+        self.commit({"new.txt": "x"})
+        self.git("push", "-q", "origin", "main")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.assert_refused("has commits you don't have")
+        self.git("remote", "set-url", "origin", os.path.join(self.tmp.name, "nowhere.git"))
+        self.assert_refused("git fetch origin failed")
+
+    def test_refuses_when_release_branch_went_elsewhere(self) -> None:
+        self.ready()
+        self.git("checkout", "-q", "-b", "elsewhere")
+        self.commit({"new.txt": "x"})
+        self.git("push", "-q", "origin", "elsewhere:release")
+        self.git("checkout", "-q", "main")
+        self.assert_refused("origin/release is not an ancestor of main")
+
+    def test_only_a_clear_yes_releases(self) -> None:
+        import io
+        from unittest import mock
+
+        from pls_run import release as rel
+        from pls_run.ui import Ui
+
+        for answer, expected in [
+            ("y", True),
+            (" Yes ", True),
+            ("ja", True),
+            ("", False),
+            ("n", False),
+            ("yess", False),
+            (EOFError, False),
+            (KeyboardInterrupt, False),
+        ]:
+            with (
+                mock.patch.object(rel, "interactive", return_value=True),
+                mock.patch("builtins.input", side_effect=[answer]),
+            ):
+                self.assertIs(rel._confirm(Ui(io.StringIO()), "Tag?"), expected, answer)
 
     def test_refuses_without_terminal(self) -> None:
         self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0\n"})
@@ -1044,6 +1170,9 @@ class ConfigCacheTest(unittest.TestCase):
             f"print('heavy:', *[m for m in {self.HEAVY!r} if m in sys.modules])"
         )
         env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
+        # Not measured by pls coverage: coverage itself imports typing and inspect.
+        env.pop("COVERAGE_PROCESS_CONFIG", None)
+        env.pop("COVERAGE_PROCESS_START", None)
         r = subprocess.run(
             [sys.executable, "-c", code],
             cwd=self.p.dir,
