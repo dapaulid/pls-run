@@ -26,6 +26,7 @@ tasks:
   coverage:
     desc: all tests with coverage, fails below the minimum in pyproject.toml (about 20 s)
     run: 'uv run pytest -n 4 --cov'
+    sources: [src/**, tests/**, pyproject.toml, uv.lock, CHANGELOG.md]
     report:
       coverage %: { match: '^TOTAL.* (\S+)%' }
 
