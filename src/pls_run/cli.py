@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         i += 1
     task_name = argv[i] if i < len(argv) else None
-    args = argv[i + 1:]
+    args = argv[i + 1 :]
 
     path = find(os.getcwd())
     if path is None:
@@ -63,9 +63,12 @@ def main(argv: list[str] | None = None) -> int:
         # else's build/). Only init works here, it makes the project.
         if task_name == "init":
             from . import init  # lazy: only needed here
+
             return init.run(os.getcwd(), ui, args, found=None)
-        ui.line(ui.paint(f"pls: no {FILENAME} here or in any parent directory", RED)
-                + " (pls init creates one)")
+        ui.line(
+            ui.paint(f"pls: no {FILENAME} here or in any parent directory", RED)
+            + " (pls init creates one)"
+        )
         return 2
     try:
         config = load(path)
@@ -73,8 +76,11 @@ def main(argv: list[str] | None = None) -> int:
             show_list(config, path)
             return 0
         if task_name not in config.tasks:
-            ui.line(ui.paint(f"pls: no task '{task_name}'", RED)
-                    + suggest(task_name, config.tasks) + " (pls lists all)")
+            ui.line(
+                ui.paint(f"pls: no task '{task_name}'", RED)
+                + suggest(task_name, config.tasks)
+                + " (pls lists all)"
+            )
             return 2
         return Runner(config, ui, verbose=verbose, force=force).run(task_name, args)
     except ConfigError as e:

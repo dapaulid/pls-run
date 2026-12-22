@@ -182,7 +182,9 @@ def render(ui: Ui, title: str, reports: list[tuple[str, list[dict]]], log_of) ->
             else:
                 value = text
             if r["expected"]:
-                value += " " * (vw - len(text)) + "  " + ui.paint(f"(expected {r['expected']})", DIM)
+                value += (
+                    " " * (vw - len(text)) + "  " + ui.paint(f"(expected {r['expected']})", DIM)
+                )
             out.append(f"{prefix}{r['name'].ljust(nw)}  {value}")
             if isinstance(r["value"], list):
                 pad = " " * ((tw + 2) if several else 0) + "  "

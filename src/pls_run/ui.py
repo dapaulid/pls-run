@@ -11,6 +11,7 @@ import threading
 GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
 BAR_WIDTH = 20
 
+
 def clip(text: str, width: int) -> str:
     """Cut to `width` visible characters. Color codes (ESC [ ... m) take no
     room and must not be cut in half, so we step over them. By hand rather
@@ -51,7 +52,9 @@ def _enable_windows_ansi(stream) -> bool:
         if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
             return False
         ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-        return bool(kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        return bool(
+            kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+        )
     except Exception:
         return False
 
@@ -111,8 +114,9 @@ class Ui:
             return duration(elapsed).ljust(len("59:59 min"))
         frac = min(elapsed / expected, 0.99)
         filled = int(BAR_WIDTH * frac)
-        bar = (self.paint(self.full * filled, CYAN)
-               + self.paint(self.empty * (BAR_WIDTH - filled), DIM))
+        bar = self.paint(self.full * filled, CYAN) + self.paint(
+            self.empty * (BAR_WIDTH - filled), DIM
+        )
         if elapsed > expected:
             rest = f"longer than usual, {whole_seconds(elapsed)} so far"
             rest = rest.ljust(len("longer than usual, 59:59 min so far"))

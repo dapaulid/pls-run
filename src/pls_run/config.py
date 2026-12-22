@@ -34,8 +34,14 @@ class ConfigError(Exception):
 
 
 class Task:
-    def __init__(self, name: str, origin: str, desc: str = "",
-                 action: Callable | None = None, summary: bool = True):
+    def __init__(
+        self,
+        name: str,
+        origin: str,
+        desc: str = "",
+        action: Callable | None = None,
+        summary: bool = True,
+    ):
         self.name = name
         self.origin = origin  # file the task was defined in, relative to the project root
         self.desc = desc
@@ -189,9 +195,7 @@ def _mapping_without_duplicates(loader, node, deep=False):
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=deep)
         if key in seen:
-            raise ConfigError(
-                f"line {key_node.start_mark.line + 1}: duplicate key '{key}'"
-            )
+            raise ConfigError(f"line {key_node.start_mark.line + 1}: duplicate key '{key}'")
         seen.add(key)
     return loader.construct_mapping(node, deep)
 
@@ -211,8 +215,7 @@ def _read_yaml(path: str, shown: str):
         raise ConfigError(f"{shown}: invalid YAML: {e}") from None
 
 
-def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str],
-               cache: _ParseCache):
+def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str], cache: _ParseCache):
     shown = os.path.relpath(path, root).replace(os.sep, "/")
     if path in stack:
         raise ConfigError(f"{shown}: include cycle")
@@ -256,8 +259,7 @@ def _parse_task(name, raw, shown: str) -> Task:
     task.output = _string(raw.get("output", "on-error"), f"{where}: output")
     if task.output not in OUTPUT_MODES:
         raise ConfigError(
-            f"{where}: output must be one of {', '.join(OUTPUT_MODES)}, "
-            f"not '{task.output}'"
+            f"{where}: output must be one of {', '.join(OUTPUT_MODES)}, not '{task.output}'"
         )
     shell = raw.get("shell", False)
     if not isinstance(shell, bool):
@@ -293,9 +295,7 @@ def _report(value, where: str) -> dict[str, dict]:
     report: dict[str, dict] = {}
     for name, spec in value.items():
         if not isinstance(name, str):
-            raise ConfigError(
-                f"{where}: report name {name!r} is not text; put it in quotes"
-            )
+            raise ConfigError(f"{where}: report name {name!r} is not text; put it in quotes")
         at = f"{where}: report '{name}'"
         if not isinstance(spec, dict):
             raise ConfigError(f"{at}: expected {{ match: '...' }}, got {spec!r}")
@@ -351,7 +351,7 @@ def _references(text: str) -> list[str]:
         end = text.find("}", i)
         if end < 0:
             break
-        refs.append(text[i + 2:end])
+        refs.append(text[i + 2 : end])
         i = text.find("${", end)
     return refs
 

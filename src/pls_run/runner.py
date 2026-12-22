@@ -21,8 +21,7 @@ INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
 
 
 class Outcome:  # a plain class, not a dataclass: see Task in config.py
-    def __init__(self, ok: bool, code: int = 0, seconds: float = 0.0,
-                 skipped: bool = False):
+    def __init__(self, ok: bool, code: int = 0, seconds: float = 0.0, skipped: bool = False):
         self.ok = ok
         self.code = code
         self.seconds = seconds
@@ -79,17 +78,23 @@ class Runner:
             try:
                 outcome = self._run_task(task, extra)
             except Interrupted:
-                self._summary(f"{self.ui.warn} {task.name} interrupted",
-                              f"after {duration(time.perf_counter() - start)}, ended {_now()}",
-                              YELLOW, BOLD)
+                self._summary(
+                    f"{self.ui.warn} {task.name} interrupted",
+                    f"after {duration(time.perf_counter() - start)}, ended {_now()}",
+                    YELLOW,
+                    BOLD,
+                )
                 return INTERRUPTED
             if several and (task.commands or not outcome.ok):
                 self._task_line(task, outcome)
             if not outcome.ok:
                 self._show_reports(name)
-                self._summary(f"{self.ui.fail} {name} FAILED",
-                              f"after {duration(time.perf_counter() - start)}, ended {_now()}",
-                              RED, BOLD)
+                self._summary(
+                    f"{self.ui.fail} {name} FAILED",
+                    f"after {duration(time.perf_counter() - start)}, ended {_now()}",
+                    RED,
+                    BOLD,
+                )
                 return outcome.code or 1
         if not several and not task.summary:
             return 0
@@ -97,8 +102,11 @@ class Runner:
         if not several and outcome.skipped:
             self._summary(f"{self.ui.ok} {name} is up to date", f"checked {_now()}", GREEN)
         else:
-            self._summary(f"{self.ui.ok} {name} succeeded",
-                          f"took {duration(time.perf_counter() - start)}, ended {_now()}", GREEN)
+            self._summary(
+                f"{self.ui.ok} {name} succeeded",
+                f"took {duration(time.perf_counter() - start)}, ended {_now()}",
+                GREEN,
+            )
         return 0
 
     def _summary(self, result: str, detail: str, *codes: str):
@@ -128,9 +136,13 @@ class Runner:
         if outcome.skipped:
             ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint('up to date', DIM)}")
         elif outcome.ok:
-            ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}")
+            ui.line(
+                f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}"
+            )
         else:
-            ui.line(f"  {ui.paint(ui.fail, RED)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}")
+            ui.line(
+                f"  {ui.paint(ui.fail, RED)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}"
+            )
 
     # --- one task -----------------------------------------------------------
 
@@ -215,7 +227,9 @@ class Runner:
 
         text = b"".join(collected).decode("utf-8", errors="replace")
         try:
-            rows = report.evaluate(task.report, text, judge_missing, f"{task.origin}: task '{task.name}'")
+            rows = report.evaluate(
+                task.report, text, judge_missing, f"{task.origin}: task '{task.name}'"
+            )
         except report.ReportError as e:
             raise ConfigError(str(e)) from None
         self.reports.append((task.name, rows))
@@ -247,18 +261,26 @@ class Runner:
 
         stream = mode == "stream"
         env = None
-        if (stream and self._terminal()
-                and "FORCE_COLOR" not in os.environ and "NO_COLOR" not in os.environ):
+        if (
+            stream
+            and self._terminal()
+            and "FORCE_COLOR" not in os.environ
+            and "NO_COLOR" not in os.environ
+        ):
             # The command now writes into a pipe and would leave out its
             # colors; many tools (Node among them) keep them with FORCE_COLOR.
             # Only here: pls itself writes to a terminal (see _run_task), and
             # a FORCE_COLOR or NO_COLOR of the user's own is left alone.
             env = dict(os.environ, FORCE_COLOR="1")
         proc = subprocess.Popen(
-            cmd, cwd=root, shell=task.shell, env=env,
+            cmd,
+            cwd=root,
+            shell=task.shell,
+            env=env,
             # Buffered tasks cannot ask questions; streamed ones can.
             stdin=None if stream else subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
         )
         chunks: list[bytes] = []
         keep = not stream or bool(task.report)  # for the failure output or the report

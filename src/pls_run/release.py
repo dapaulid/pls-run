@@ -65,10 +65,8 @@ def parse_changelog(text: str) -> Section:
         raise ReleaseError(
             f"{CHANGELOG}: cannot read the version in '{heading}'; expected e.g. '## 2.1 – Title'"
         )
-    end = next(
-        (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines)
-    )
-    body = "\n".join(lines[start + 1:end]).strip()
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    body = "\n".join(lines[start + 1 : end]).strip()
     return Section(version=m["version"], title=m["title"] or "", body=body)
 
 
@@ -78,8 +76,9 @@ def version_key(version: str) -> tuple[int, ...]:
 
 def release(config: Config, ui: Ui, args: list[str]) -> int:
     if args:
-        ui.line(ui.paint(
-            f"pls release: takes no arguments (the version comes from {CHANGELOG})", RED))
+        ui.line(
+            ui.paint(f"pls release: takes no arguments (the version comes from {CHANGELOG})", RED)
+        )
         return 2
     try:
         section = _prepare(config, ui)
@@ -95,8 +94,7 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
             ui.line(ui.paint("pls release: check failed, nothing tagged or pushed", RED))
             return code
 
-    question = (f"Tag {section.tag} and push {MAIN}, {section.tag} and "
-                f"{RELEASE_BRANCH} to {REMOTE}?")
+    question = f"Tag {section.tag} and push {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}?"
     if not _confirm(ui, question):
         ui.line("cancelled, nothing tagged or pushed")
         return 1
@@ -108,14 +106,26 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
         ui.line(ui.paint(f"pls release: could not create tag {section.tag}", RED))
         return 1
     ui.status(f"… pushing {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
-    push = _git_live(config, "push", "--quiet", "--atomic", REMOTE,
-                     MAIN, section.tag, f"{MAIN}:refs/heads/{RELEASE_BRANCH}")
+    push = _git_live(
+        config,
+        "push",
+        "--quiet",
+        "--atomic",
+        REMOTE,
+        MAIN,
+        section.tag,
+        f"{MAIN}:refs/heads/{RELEASE_BRANCH}",
+    )
     ui.clear_status()
     if push != 0:
         _git(config, "tag", "-d", section.tag)  # so that a second try starts clean
-        ui.line(ui.paint(
-            f"pls release: push failed, nothing changed on {REMOTE} "
-            f"(local tag {section.tag} removed again)", RED))
+        ui.line(
+            ui.paint(
+                f"pls release: push failed, nothing changed on {REMOTE} "
+                f"(local tag {section.tag} removed again)",
+                RED,
+            )
+        )
         return push
     ui.line(f"pushed {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
     ui.line(ui.paint(f"released {section.heading}", GREEN, BOLD))
@@ -132,10 +142,13 @@ def _prepare(config: Config, ui: Ui) -> Section:
             f"no {CHANGELOG}; write one whose first section is e.g. '## 1.0 – Title'"
         ) from None
 
-    last = _git_out(config, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*",
-                    allow_fail=True)
-    ui.line(f"Next release from {CHANGELOG}: {ui.paint(section.heading, BOLD)}"
-            + ui.paint(f"   (last tag: {last or 'none'})", DIM))
+    last = _git_out(
+        config, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", allow_fail=True
+    )
+    ui.line(
+        f"Next release from {CHANGELOG}: {ui.paint(section.heading, BOLD)}"
+        + ui.paint(f"   (last tag: {last or 'none'})", DIM)
+    )
 
     checks: list[str] = []
 
@@ -160,19 +173,22 @@ def _prepare(config: Config, ui: Ui) -> Section:
     passed(f"up to date with {REMOTE}")
     if _git(config, "rev-parse", "-q", "--verify", f"refs/tags/{section.tag}").returncode == 0:
         raise ReleaseError(
-            f"tag {section.tag} exists already; add a new version section to {CHANGELOG}")
+            f"tag {section.tag} exists already; add a new version section to {CHANGELOG}"
+        )
     passed(f"tag {section.tag} free")
     if last and version_key(section.version) <= version_key(last.lstrip("v")):
         raise ReleaseError(f"version {section.version} is not newer than {last}")
     if last:
         passed(f"{section.version} > {last.lstrip('v')}")
-    remote_release = _git_out(config, "rev-parse", f"{REMOTE}/{RELEASE_BRANCH}",
-                              allow_fail=True)
-    if remote_release and _git(config, "merge-base", "--is-ancestor",
-                               remote_release, head).returncode != 0:
+    remote_release = _git_out(config, "rev-parse", f"{REMOTE}/{RELEASE_BRANCH}", allow_fail=True)
+    if (
+        remote_release
+        and _git(config, "merge-base", "--is-ancestor", remote_release, head).returncode != 0
+    ):
         raise ReleaseError(
             f"{REMOTE}/{RELEASE_BRANCH} is not an ancestor of {MAIN}; it can only move "
-            f"forward, check what happened there")
+            f"forward, check what happened there"
+        )
     passed(f"{RELEASE_BRANCH} can move forward")
     ui.line("Checking: " + "  ".join(checks))
     return section
@@ -180,8 +196,7 @@ def _prepare(config: Config, ui: Ui) -> Section:
 
 def _confirm(ui: Ui, question: str) -> bool:
     if not interactive():
-        ui.line(ui.paint(
-            "pls release only runs from a terminal, where a person can answer", RED))
+        ui.line(ui.paint("pls release only runs from a terminal, where a person can answer", RED))
         return False
     ui.out.write(f"{question} [y/N] ")
     ui.out.flush()
@@ -193,8 +208,12 @@ def _confirm(ui: Ui, question: str) -> bool:
 
 def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["git", *args], cwd=config.root, capture_output=True,
-        text=True, encoding="utf-8", errors="replace",
+        ["git", *args],
+        cwd=config.root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
 

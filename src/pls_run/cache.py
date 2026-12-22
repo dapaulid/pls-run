@@ -44,9 +44,7 @@ def fingerprint(task: Task, root: str) -> str:
 
 
 def outputs_exist(task: Task, root: str) -> bool:
-    return all(
-        glob.glob(pattern, root_dir=root, recursive=True) for pattern in task.outputs
-    )
+    return all(glob.glob(pattern, root_dir=root, recursive=True) for pattern in task.outputs)
 
 
 class Cache:

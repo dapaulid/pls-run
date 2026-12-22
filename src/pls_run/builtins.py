@@ -23,18 +23,44 @@ BUILD_DIR = "build"
 
 def builtin_tasks() -> list[Task]:
     return [
-        Task(name="clean", origin=BUILTIN, action=clean,
-             desc=f"delete {BUILD_DIR}/ (where all generated files go)"),
-        Task(name="clean-all", origin=BUILTIN, action=clean_all,
-             desc="delete everything git ignores, like a fresh checkout (asks first; -y: don't ask)"),
-        Task(name="install", origin=BUILTIN, action=_install,
-             desc="install dependencies, and the project's command on PATH (editable; -n: only show)"),
-        Task(name="release", origin=BUILTIN, action=_release,
-             desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)"),
-        Task(name="init", origin=BUILTIN, action=_init, summary=False,
-             desc=f"write a first {FILENAME} here (npm scripts, Python tests, check)"),
-        Task(name="timings", origin=BUILTIN, action=timings, summary=False,
-             desc="slowest tasks from earlier runs ([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])"),
+        Task(
+            name="clean",
+            origin=BUILTIN,
+            action=clean,
+            desc=f"delete {BUILD_DIR}/ (where all generated files go)",
+        ),
+        Task(
+            name="clean-all",
+            origin=BUILTIN,
+            action=clean_all,
+            desc="delete everything git ignores, like a fresh checkout (asks first; -y: don't ask)",
+        ),
+        Task(
+            name="install",
+            origin=BUILTIN,
+            action=_install,
+            desc="install dependencies, and the project's command on PATH (editable; -n: only show)",
+        ),
+        Task(
+            name="release",
+            origin=BUILTIN,
+            action=_release,
+            desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)",
+        ),
+        Task(
+            name="init",
+            origin=BUILTIN,
+            action=_init,
+            summary=False,
+            desc=f"write a first {FILENAME} here (npm scripts, Python tests, check)",
+        ),
+        Task(
+            name="timings",
+            origin=BUILTIN,
+            action=timings,
+            summary=False,
+            desc="slowest tasks from earlier runs ([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])",
+        ),
     ]
 
 
@@ -72,7 +98,11 @@ def timings(config: Config, ui: Ui, args: list[str]) -> int:
             ui.line(ui.paint(f"pls timings: could not write: {e}", RED))
             return 1
         if not gone:
-            ui.line(ui.paint("nothing to reset" + (f" (no task starts with {prefix})" if prefix else ""), DIM))
+            ui.line(
+                ui.paint(
+                    "nothing to reset" + (f" (no task starts with {prefix})" if prefix else ""), DIM
+                )
+            )
         elif prefix:
             ui.line(f"reset timings of {len(gone)} task(s): {', '.join(gone)}")
         else:
@@ -106,6 +136,7 @@ def _init(config: Config, ui: Ui, args: list[str]) -> int:
     # Inside a project: here a pls.yml exists already (init refuses), or it
     # is in a parent and init writes a new one for this directory.
     from . import init  # lazy: only needed here
+
     return init.run(os.getcwd(), ui, args, found=config.path)
 
 
@@ -134,18 +165,21 @@ def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]):
     def right(i, c):
         return c.rjust(w[i])
 
-    head = (f"{'task'.ljust(w[0])} {bar_line} {right(1, 'median')}  {' ' * TIMINGS_BAR}  "
-            f"{right(2, 'min')}  {right(3, 'max')}  {right(4, 'runs')}  last run")
+    head = (
+        f"{'task'.ljust(w[0])} {bar_line} {right(1, 'median')}  {' ' * TIMINGS_BAR}  "
+        f"{right(2, 'min')}  {right(3, 'max')}  {right(4, 'runs')}  last run"
+    )
     ui.line(ui.paint(head, DIM))
     after = 1 + w[1] + 2 + TIMINGS_BAR + 2 + w[2] + 2 + w[3] + 2 + w[4] + 2 + w[5]
     ui.line(ui.paint(rule * (w[0] + 1) + cross + rule * after, DIM))
     for median, (task, med, lo, hi, runs, last) in rows:
         filled = max(1, round(TIMINGS_BAR * median / top))
-        bar = (ui.paint(ui.full * filled, CYAN)
-               + ui.paint(ui.empty * (TIMINGS_BAR - filled), DIM))
+        bar = ui.paint(ui.full * filled, CYAN) + ui.paint(ui.empty * (TIMINGS_BAR - filled), DIM)
         rest = f"{right(2, lo)}  {right(3, hi)}  {right(4, runs)}  {last}"
-        ui.line(f"{task.ljust(w[0])} {ui.paint(bar_line, DIM)} "
-                f"{ui.paint(right(1, med), BOLD)}  {bar}  {ui.paint(rest.rstrip(), DIM)}")
+        ui.line(
+            f"{task.ljust(w[0])} {ui.paint(bar_line, DIM)} "
+            f"{ui.paint(right(1, med), BOLD)}  {bar}  {ui.paint(rest.rstrip(), DIM)}"
+        )
 
 
 def clean(config: Config, ui: Ui, args: list[str]) -> int:
@@ -178,7 +212,8 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         return preview.returncode
     paths = [
         line.removeprefix("Would remove ").strip()
-        for line in preview.stdout.splitlines() if line.strip()
+        for line in preview.stdout.splitlines()
+        if line.strip()
     ]
     # We judge our state folder ourselves: whether git lists it (its .gitignore
     # ignores itself) depends on the git: on Linux yes, as a folder or file by
@@ -227,8 +262,12 @@ def _has_state(state: str) -> bool:
 def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
-            ["git", *args], cwd=config.root, capture_output=True,
-            text=True, encoding="utf-8", errors="replace",
+            ["git", *args],
+            cwd=config.root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
     except FileNotFoundError:
         return subprocess.CompletedProcess(args, 127, "", "git not found")

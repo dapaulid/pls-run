@@ -77,8 +77,9 @@ def reset(root: str, prefix: str = "") -> list[str]:
     return gone
 
 
-def table(root: str, prefix: str = "",
-          min_seconds: float = 1.0) -> tuple[list[tuple[float, list[str]]], int]:
+def table(
+    root: str, prefix: str = "", min_seconds: float = 1.0
+) -> tuple[list[tuple[float, list[str]]], int]:
     """Rows for `pls timings` as (median, cells), slowest first, and how many were left
     out for being faster than `min_seconds`. Median and min/max rather than
     mean ± standard deviation: run times scatter upwards only (load), and one
@@ -95,7 +96,8 @@ def table(root: str, prefix: str = "",
             hidden += 1
             continue
         last = entry.get("last", "") if isinstance(entry, dict) else ""
-        rows.append((m, [k, duration(m), duration(min(runs)), duration(max(runs)),
-                         str(len(runs)), last]))
+        rows.append(
+            (m, [k, duration(m), duration(min(runs)), duration(max(runs)), str(len(runs)), last])
+        )
     rows.sort(key=lambda r: -r[0])
     return rows, hidden

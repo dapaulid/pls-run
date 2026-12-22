@@ -24,8 +24,18 @@ tasks:
 
 # npm runs these by itself (on install, publish and the like); as tasks of
 # their own they would only confuse. pre*/post* scripts are skipped too.
-NPM_LIFECYCLE = {"install", "preinstall", "postinstall", "prepare", "prepublish",
-                 "prepublishOnly", "prepack", "postpack", "publish", "dependencies"}
+NPM_LIFECYCLE = {
+    "install",
+    "preinstall",
+    "postinstall",
+    "prepare",
+    "prepublish",
+    "prepublishOnly",
+    "prepack",
+    "postpack",
+    "publish",
+    "dependencies",
+}
 
 
 def run(cwd: str, ui: Ui, args: list[str], found: str | None) -> int:
@@ -41,7 +51,11 @@ def run(cwd: str, ui: Ui, args: list[str], found: str | None) -> int:
         # Probably wanted (why else type pls init here), but worth a word:
         # from now on this directory no longer uses the one above.
         rel = os.path.relpath(found, cwd).replace(os.sep, "/")
-        ui.line(ui.paint(f"note: {rel} covered this directory so far; the new one takes over here", YELLOW))
+        ui.line(
+            ui.paint(
+                f"note: {rel} covered this directory so far; the new one takes over here", YELLOW
+            )
+        )
 
     tasks = detect(cwd)
     text = HEADER + "".join(_task_text(t) for t in tasks)
@@ -78,8 +92,13 @@ def detect(root: str) -> list[dict]:
         # live: by default pls shows output only on failure, and an example
         # that prints nothing visible confuses (Dani, 20.12.2026). shell: on
         # Windows echo is part of cmd.exe, not a program of its own.
-        add(name="hello", desc="an example: replace it with your own tasks",
-            run="echo hello from pls", output="live", shell=True)
+        add(
+            name="hello",
+            desc="an example: replace it with your own tasks",
+            run="echo hello from pls",
+            output="live",
+            shell=True,
+        )
     return tasks
 
 
@@ -93,7 +112,7 @@ def _npm_scripts(root: str) -> list[tuple[str, str]]:
     for name, command in scripts.items():
         if not isinstance(command, str) or name in NPM_LIFECYCLE:
             continue
-        if any(name.startswith(p) and name[len(p):] in scripts for p in ("pre", "post")):
+        if any(name.startswith(p) and name[len(p) :] in scripts for p in ("pre", "post")):
             continue  # npm runs pretest/posttest around test by itself
         out.append((name, command))
     return out
@@ -101,14 +120,16 @@ def _npm_scripts(root: str) -> list[tuple[str, str]]:
 
 def _has_python_tests(root: str) -> bool:
     try:
-        return any(n.startswith("test_") and n.endswith(".py")
-                   for n in os.listdir(os.path.join(root, "tests")))
+        return any(
+            n.startswith("test_") and n.endswith(".py")
+            for n in os.listdir(os.path.join(root, "tests"))
+        )
     except OSError:
         return False
 
 
 def _short(text: str, width: int = 60) -> str:
-    return text if len(text) <= width else text[:width - 1] + "…"
+    return text if len(text) <= width else text[: width - 1] + "…"
 
 
 def _quote(text: str) -> str:
@@ -119,7 +140,7 @@ def _quote(text: str) -> str:
 def _task_text(task: dict) -> str:
     name = task["name"]
     plain = name and all(c.isalnum() or c in "-_" for c in name)
-    lines = [f"\n  {name if plain else _quote(name)}:",f"    desc: {_quote(task['desc'])}"]
+    lines = [f"\n  {name if plain else _quote(name)}:", f"    desc: {_quote(task['desc'])}"]
     if "run" in task:
         lines.append(f"    run: {_quote(task['run'])}")
     if "output" in task:
