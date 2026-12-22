@@ -456,6 +456,7 @@ class ReleaseTest(unittest.TestCase):
         self.git("commit", "-q", "-m", message)
 
     def release(self, answer=True) -> tuple[int, str]:
+        import contextlib
         import io
         from unittest import mock
 
@@ -464,7 +465,9 @@ class ReleaseTest(unittest.TestCase):
 
         out = io.StringIO()
         config = load(os.path.join(self.work, "pls.yml"))
-        with mock.patch.object(rel, "_confirm", return_value=answer):
+        # In the project, as always when pls runs: it shows paths relative to the
+        # current directory, which fails on Windows if that is on another drive.
+        with contextlib.chdir(self.work), mock.patch.object(rel, "_confirm", return_value=answer):
             code = rel.release(config, Ui(out), [])
         return code, out.getvalue()
 

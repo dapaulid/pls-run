@@ -78,6 +78,7 @@ tasks:
 * **ty calls Windows `win32`.** It accepts `windows` without complaint, but then checks differently.
 * **In CI, pls cannot replace itself while it runs** (Windows): start it as `python -m pls_run`, not as `pls`.
 * **pls switches colors on in GitHub Actions** (`GITHUB_ACTIONS`). The tests remove that variable (and `FORCE_COLOR`), so that they see the same output everywhere.
+* **On GitHub's Windows machines the temp folder is on `C:`, the checkout on `D:`.** There is no relative path between drives. Tests that call pls code in their own process must change into the project first (`contextlib.chdir`), as a real call would be.
 * **Tests need git 2.28 or newer** (`git init -b`). With git 2.25 (Ubuntu 20.04) the four `ReleaseTest` tests that create a repo fail.
 * **Found by running on Linux** (WSL, 22.12.2026): `pls clean-all` relied on git not listing `.pls/`, which is only true on Windows. Fixed.
 
