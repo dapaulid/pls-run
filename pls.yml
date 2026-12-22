@@ -1,8 +1,9 @@
 tasks:
   test:
-    desc: all tests (about 8 s)
-    run: 'python -m unittest discover -s tests'
-    sources: [src/**, tests/**]
+    desc: all tests, in parallel (about 7 s)
+    # 4 processes: measured faster than one per core (docs/design/toolchain.md)
+    run: 'uv run pytest -n 4'
+    sources: [src/**, tests/**, pyproject.toml, uv.lock, CHANGELOG.md]
 
   check:
     desc: everything that must pass before a release

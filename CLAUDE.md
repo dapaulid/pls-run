@@ -8,7 +8,8 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 
 ```bash
 pls check                                     # all tests (pls runs on itself, see pls.yml)
-python -m unittest discover -s tests          # the same without pls (about 8 s)
+uv run pytest -n 4                            # the same without pls (about 7 s); uv creates .venv from uv.lock
+uv run pytest -k report                       # only tests whose name contains "report"
 PYTHONPATH=src python -m pls_run [args]       # run from source without installing
 uv tool install --editable .                  # install pls and pls-run from this folder (editable); not `pls install`: pls cannot replace itself while it runs
 ```

@@ -1,6 +1,6 @@
 """End-to-end tests: write a pls.yml into a temp dir and run pls on it.
 
-Run with: python -m unittest discover -s tests
+Run with: uv run pytest -n 4 (or pls test)
 """
 
 from __future__ import annotations

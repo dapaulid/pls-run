@@ -14,8 +14,20 @@ dependencies = ["PyYAML>=6"]
 pls = "pls_run.cli:main"
 pls-run = "pls_run.cli:main"
 
+# Tools for working on pls itself (docs/design/toolchain.md), exact versions in
+# uv.lock. Not installed for users of pls.
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "pytest-xdist>=3.9",
+]
+
 [tool.setuptools.dynamic]
 version = { attr = "pls_run.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+cache_dir = "build/.cache/pytest"

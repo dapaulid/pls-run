@@ -235,7 +235,7 @@ Colors: off when output is piped, on with `FORCE_COLOR` or in GitHub Actions, ne
 ## Development
 
 ```bash
-python -m unittest discover -s tests
+uv run pytest -n 4    # uv sets up .venv with the versions from uv.lock
 ```
 
 Design decisions and what we rejected: [docs/decisions.md](docs/decisions.md).
