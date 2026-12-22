@@ -16,6 +16,10 @@ We compared just, Task (go-task) and mise against our requirements (20.12.2026):
 
 None does all of it, and the summary needed our own code anyway. Task came closest, but `--` before arguments was a no-go for Dani. Writing our own also means no third-party binary on the machine and full control.
 
+Looked again on 22.12.2026, from the official docs, for the comparison matrix in the README: **mise now meets all five requirements.** Its output mode `summary` prints nothing while a task runs and everything if it fails, it prints the elapsed time after each task, and `mise tasks history --summary` shows runs, median and last run per task, much like `pls timings`. We do not know whether mise could do this on 20.12. and we missed it, or whether it is new. The other entries above still hold (just: `[cache]` only unstable and for script recipes; Task: arguments still after `--`).
+
+We keep pls (Dani and Claude, 22.12.2026): the progress bar from earlier runs, the report with expectations, the built-in tasks (`release`, `install`, `init`, `clean`) and strict checks of `pls.yml` exist only here, and we understand every line and can shape it to how we work. But "none does all of it" is no longer true for mise.
+
 ## Language: Python
 
 Dani knows Python best for tooling (also C/C++, JS/TS). Go would start faster (a few ms instead of about 100 ms), but the difference does not matter next to `npm run` (about 1 s), and Dani can maintain Python himself.

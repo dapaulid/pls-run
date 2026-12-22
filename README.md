@@ -27,6 +27,32 @@ src/version.ts(20,14): error TS2322: Type 'string' is not assignable to type 'nu
 * **No `--`:** `pls simulate --map 7` passes `--map 7` on to the task.
 * **Skips work:** a task with `sources` only runs when they changed.
 
+## Compared to other task runners
+
+As of 22.12.2026, from the official docs of just (1.60), Task (3.55) and mise (2026.x). `make` and `npm run` from experience, not looked up. Tools change: check the date before relying on it.
+
+| | pls | just | Task | mise | make | npm run |
+|---|---|---|---|---|---|---|
+| Skip unchanged (sources/outputs) | ✓ | – ¹ | ✓ | ✓ | ✓ | – |
+| Output only on failure | ✓ | – | ✓ | ✓ | – | – |
+| Elapsed time after a run | ✓ | – ² | – | ✓ | – | – |
+| Arguments without `--` | ✓ | ✓ | – | ✓ | – | – |
+| Windows without extra shell | ✓ | – ³ | ✓ | ✓ | – | ✓ |
+| Progress bar from earlier runs | ✓ | – | – | – | – | – |
+| Run times over many runs | ✓ | – | – | ✓ | – | – |
+| Values from output, with expectations | ✓ | – | – | – | – | – |
+| Strict config checks (unknown keys, YAML traps) | ✓ | ✓ ⁴ | | | – | – |
+| Built-in clean, release, install, init | ✓ | – | – | – | – | – |
+| Includes | ✓ | ✓ | ✓ | ✓ | ✓ | – |
+| Dependencies in parallel | – | ✓ | ✓ | ✓ | ✓ | – |
+| Watch mode | – | – | ✓ | ✓ | – | – |
+| `.env` files | – | ✓ | ✓ | ✓ | – | – |
+| Single binary, no runtime | – (Python) | ✓ | ✓ | ✓ | ✓ | – (Node) |
+
+Empty: not found in the docs we read. ¹ just 1.54 has an unstable `[cache]`, for script recipes only. ² just 1.58 can timestamp each command, no total. ³ just needs `sh` (Git for Windows) or `set shell := ["powershell.exe", "-c"]`. ⁴ just has its own syntax, so no YAML traps.
+
+Why we wrote pls anyway: `docs/decisions.md`, "Why our own tool".
+
 ## Install
 
 ```bash
