@@ -7,7 +7,7 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 ## Commands
 
 ```bash
-pls check                                     # lint and all tests (pls runs on itself, see pls.yml)
+pls check                                     # lint, types and all tests (pls runs on itself, see pls.yml)
 pls format                                    # format and apply safe lint fixes (ruff); goes into the same commit as the change
 uv run pytest -n 4                            # the same without pls (about 7 s); uv creates .venv from uv.lock
 uv run pytest -k report                       # only tests whose name contains "report"
@@ -36,8 +36,9 @@ uv tool install --editable .                  # install pls and pls-run from thi
 
 ## Rules
 
-* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
+* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`; names needed only in annotations go into an `if TYPE_CHECKING:` block with our own `TYPE_CHECKING = False`, see `ui.py`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
 * When YAML parsing changes (loader, constructors), raise `CACHE_FORMAT` in `config.py`, or old cache entries survive in editable installs.
+* Everything is annotated, private functions and tests too (ruff `ANN`), and `pls typecheck` runs ty for Windows and Linux. For code of one platform ask `sys.platform` or `os.name` in an `if`, which ty understands.
 * Only dependency is PyYAML. Python 3.11 or newer (3.10 is out of support since October 2026; 3.11 brings `tomllib`).
 * Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).
 * New keys in `pls.yml` need validation in `config.py`, a test, and a row in the README table.

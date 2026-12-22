@@ -21,6 +21,8 @@ dev = [
     "pytest>=9.2",
     "pytest-xdist>=3.9",
     "ruff>=0.17.8",
+    "ty>=1.5",
+    "types-PyYAML>=6",
 ]
 
 [tool.setuptools.dynamic]
@@ -33,9 +35,13 @@ where = ["src"]
 testpaths = ["tests"]
 cache_dir = "build/.cache/pytest"
 
+[tool.ty.rules]
+possibly-unresolved-reference = "error"  # off by default
+
 [tool.ruff]
 line-length = 100
 cache-dir = "build/.cache/ruff"
 
 [tool.ruff.lint]
-extend-select = ["I"]  # import order, on top of the default rules
+# On top of the default rules: import order, and annotations everywhere.
+extend-select = ["ANN", "I"]

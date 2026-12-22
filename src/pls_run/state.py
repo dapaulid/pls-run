@@ -40,7 +40,7 @@ def read_json(root: str, name: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def write_json(root: str, name: str, data: dict, sort_keys: bool = False):
+def write_json(root: str, name: str, data: dict, sort_keys: bool = False) -> None:
     """Write atomically: readers see the old or the new file, never half of one.
 
     The temporary file carries the process id, so that two pls running at the

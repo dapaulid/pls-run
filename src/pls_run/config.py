@@ -9,10 +9,16 @@ from __future__ import annotations
 
 import difflib
 import os
-from collections.abc import Callable  # not typing: Python loads this one anyway
+from collections.abc import Callable, Iterable  # not typing: Python loads this one anyway
 
 from . import __version__, commands
 from .state import read_json, stamp, write_json
+
+TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
+if TYPE_CHECKING:
+    from yaml import MappingNode, SafeLoader
+
+    from .ui import Ui
 
 # yaml is imported only when a file must really be parsed (see _ParseCache).
 
@@ -39,9 +45,9 @@ class Task:
         name: str,
         origin: str,
         desc: str = "",
-        action: Callable | None = None,
+        action: Callable[[Config, Ui, list[str]], int] | None = None,
         summary: bool = True,
-    ):
+    ) -> None:
         self.name = name
         self.origin = origin  # file the task was defined in, relative to the project root
         self.desc = desc
@@ -66,7 +72,7 @@ BUILTIN = "built-in"  # origin of built-in tasks
 
 
 class Config:
-    def __init__(self, root: str, path: str, tasks: dict[str, Task]):
+    def __init__(self, root: str, path: str, tasks: dict[str, Task]) -> None:
         self.root = root  # directory containing pls.yml; tasks run here
         self.path = path
         self.tasks = tasks
@@ -128,7 +134,7 @@ class _ParseCache:
     numbers (report bounds), true/false and null, which survive JSON unchanged. Errors are never cached.
     """
 
-    def __init__(self, root: str):
+    def __init__(self, root: str) -> None:
         self.root = root
         data = read_json(root, CONFIG_CACHE)
         valid = data.get("format") == CACHE_FORMAT and data.get("pls") == __version__
@@ -136,7 +142,7 @@ class _ParseCache:
         self.used: dict = {}  # what this load read; replaces files when saved
         self.parsed = False
 
-    def read(self, path: str, shown: str):
+    def read(self, path: str, shown: str) -> object:
         # stat first, then read. If the file changes in between, we store the
         # new content with the old stamp, which costs one more parse next time.
         # The other order would store the old content with the new stamp and
@@ -155,7 +161,7 @@ class _ParseCache:
             self.used[path] = {"stamp": st, "data": data}
         return data
 
-    def save(self):
+    def save(self) -> None:
         # Write only after a parse or when a file is no longer included, so an
         # ordinary start does not write at all.
         if not self.parsed and self.used.keys() == self.files.keys():
@@ -170,10 +176,10 @@ class _ParseCache:
 
 # --- YAML loading -----------------------------------------------------------
 
-_loader = None
+_loader: type[SafeLoader] | None = None
 
 
-def _yaml_loader():
+def _yaml_loader() -> type[SafeLoader]:
     global _loader
     if _loader is None:
         import yaml
@@ -190,7 +196,7 @@ def _yaml_loader():
     return _loader
 
 
-def _mapping_without_duplicates(loader, node, deep=False):
+def _mapping_without_duplicates(loader: SafeLoader, node: MappingNode, deep: bool = False) -> dict:
     seen = set()
     for key_node, _ in node.value:
         key = loader.construct_object(key_node, deep=deep)
@@ -200,7 +206,7 @@ def _mapping_without_duplicates(loader, node, deep=False):
     return loader.construct_mapping(node, deep)
 
 
-def _read_yaml(path: str, shown: str):
+def _read_yaml(path: str, shown: str) -> object:
     import yaml
 
     loader = _yaml_loader()
@@ -215,7 +221,9 @@ def _read_yaml(path: str, shown: str):
         raise ConfigError(f"{shown}: invalid YAML: {e}") from None
 
 
-def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str], cache: _ParseCache):
+def _load_file(
+    path: str, root: str, tasks: dict[str, Task], stack: list[str], cache: _ParseCache
+) -> None:
     shown = os.path.relpath(path, root).replace(os.sep, "/")
     if path in stack:
         raise ConfigError(f"{shown}: include cycle")
@@ -240,7 +248,7 @@ def _load_file(path: str, root: str, tasks: dict[str, Task], stack: list[str], c
         tasks[task.name] = task
 
 
-def _parse_task(name, raw, shown: str) -> Task:
+def _parse_task(name: object, raw: object, shown: str) -> Task:
     if not isinstance(name, str):
         raise ConfigError(
             f"{shown}: task name {name!r} is not text; YAML reads some words "
@@ -285,7 +293,7 @@ def _parse_task(name, raw, shown: str) -> Task:
     return task
 
 
-def _report(value, where: str) -> dict[str, dict]:
+def _report(value: object, where: str) -> dict[str, dict]:
     """Checks the report entries. The patterns are compiled only when the task
     runs: compiling here would import re (11 ms) on every start."""
     if value is None:
@@ -356,11 +364,11 @@ def _references(text: str) -> list[str]:
     return refs
 
 
-def _is_number(value) -> bool:
+def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _commands(value, where: str) -> list[str]:
+def _commands(value: object, where: str) -> list[str]:
     """One command per line; empty lines and lines starting with # are skipped."""
     text = _string(value, f"{where}: run")
     lines = []
@@ -376,7 +384,7 @@ def _commands(value, where: str) -> list[str]:
     return lines
 
 
-def _string(value, where: str) -> str:
+def _string(value: object, where: str) -> str:
     if not isinstance(value, str):
         raise ConfigError(
             f"{where}: expected text, got {value!r}; "
@@ -385,7 +393,7 @@ def _string(value, where: str) -> str:
     return value
 
 
-def _string_list(value, where: str) -> list[str]:
+def _string_list(value: object, where: str) -> list[str]:
     if isinstance(value, str):
         return [value]
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
@@ -393,12 +401,12 @@ def _string_list(value, where: str) -> list[str]:
     return value
 
 
-def _check_keys(data: dict, allowed: set[str], where: str):
+def _check_keys(data: dict, allowed: set[str], where: str) -> None:
     for key in data:
         if key not in allowed:
             raise ConfigError(f"{where}: unknown key '{key}'" + suggest(key, allowed))
 
 
-def suggest(word, options) -> str:
+def suggest(word: object, options: Iterable[str]) -> str:
     match = difflib.get_close_matches(str(word), list(options), n=1)
     return f" (did you mean '{match[0]}'?)" if match else ""

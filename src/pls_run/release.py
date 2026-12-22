@@ -152,7 +152,7 @@ def _prepare(config: Config, ui: Ui) -> Section:
 
     checks: list[str] = []
 
-    def passed(text: str):
+    def passed(text: str) -> None:
         checks.append(f"{text} {ui.ok}")
         ui.status("Checking: " + "  ".join(checks))
 
@@ -220,7 +220,7 @@ def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def _git_out(config: Config, *args: str, allow_fail=False) -> str:
+def _git_out(config: Config, *args: str, allow_fail: bool = False) -> str:
     r = _git(config, *args)
     if r.returncode != 0:
         if allow_fail:

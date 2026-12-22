@@ -31,7 +31,7 @@ def median(values: list[float]) -> float:
     return v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
 
 
-def _runs(entry) -> list[float]:
+def _runs(entry: object) -> list[float]:
     if isinstance(entry, dict):
         entry = entry.get("runs")
     if isinstance(entry, list):  # also the first format of 20.12.2026: a bare list
@@ -46,7 +46,7 @@ def estimate(root: str, k: str) -> float | None:
     return median(runs) if runs else None
 
 
-def record(root: str, k: str, seconds: float):
+def record(root: str, k: str, seconds: float) -> None:
     # Read again and change only our own entry, as the task cache does:
     # another pls may have written meanwhile.
     data = read_json(root, TIMINGS_FILE)

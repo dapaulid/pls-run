@@ -48,13 +48,13 @@ def outputs_exist(task: Task, root: str) -> bool:
 
 
 class Cache:
-    def __init__(self, root: str):
+    def __init__(self, root: str) -> None:
         self.root = root
         # task -> fingerprint, or {"fp": ..., "report": rows} for a task with
         # a report: an up-to-date task shows the report of its last run.
         self.data: dict = read_json(root, CACHE_FILE)
 
-    def _fp(self, name: str):
+    def _fp(self, name: str) -> str | None:
         entry = self.data.get(name)
         return entry.get("fp") if isinstance(entry, dict) else entry
 
@@ -65,14 +65,14 @@ class Cache:
         entry = self.data.get(task.name)
         return entry.get("report") if isinstance(entry, dict) else None
 
-    def remember(self, task: Task, fp: str, report: list[dict] | None = None):
+    def remember(self, task: Task, fp: str, report: list[dict] | None = None) -> None:
         self._change(task.name, {"fp": fp, "report": report} if report is not None else fp)
 
-    def forget(self, task: Task):
+    def forget(self, task: Task) -> None:
         """After a failure: the next run must not be skipped."""
         self._change(task.name, None)
 
-    def _change(self, name: str, fp):
+    def _change(self, name: str, fp: str | dict | None) -> None:
         # Read the file again and change only our own entry. Another pls may
         # have run meanwhile (say `pls dev` and `pls test` at once); writing
         # back what we read at our start could undo its forget() and let a

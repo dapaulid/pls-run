@@ -16,12 +16,18 @@ from .config import Config, ConfigError, Task
 from .state import state_dir
 from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, _isatty, duration
 
+TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
+if TYPE_CHECKING:
+    from typing import BinaryIO
+
 TAIL_LINES = 50  # lines of output shown when a command fails
 INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
 
 
 class Outcome:  # a plain class, not a dataclass: see Task in config.py
-    def __init__(self, ok: bool, code: int = 0, seconds: float = 0.0, skipped: bool = False):
+    def __init__(
+        self, ok: bool, code: int = 0, seconds: float = 0.0, skipped: bool = False
+    ) -> None:
         self.ok = ok
         self.code = code
         self.seconds = seconds
@@ -43,7 +49,7 @@ def plan(config: Config, name: str) -> list[Task]:
     order: list[Task] = []
     done: set[str] = set()
 
-    def visit(n: str, path: list[str]):
+    def visit(n: str, path: list[str]) -> None:
         if n in done:
             return
         if n in path:
@@ -59,7 +65,7 @@ def plan(config: Config, name: str) -> list[Task]:
 
 
 class Runner:
-    def __init__(self, config: Config, ui: Ui, verbose=False, force=False):
+    def __init__(self, config: Config, ui: Ui, verbose: bool = False, force: bool = False) -> None:
         self.config = config
         self.ui = ui
         self.verbose = verbose
@@ -73,6 +79,7 @@ class Runner:
         tasks = plan(self.config, name)
         start = time.perf_counter()
         several = len(tasks) > 1
+        outcome = Outcome(ok=True)  # there is always a task, but ty cannot know
         for task in tasks:
             extra = args if task.name == name else []
             try:
@@ -96,7 +103,7 @@ class Runner:
                     BOLD,
                 )
                 return outcome.code or 1
-        if not several and not task.summary:
+        if not several and not tasks[-1].summary:
             return 0
         self._show_reports(name)
         if not several and outcome.skipped:
@@ -109,12 +116,12 @@ class Runner:
             )
         return 0
 
-    def _summary(self, result: str, detail: str, *codes: str):
+    def _summary(self, result: str, detail: str, *codes: str) -> None:
         """The last line: the result in color, the details in gray so that
         they do not distract from it."""
         self.ui.line(self.ui.paint(result, *codes) + " " + self.ui.paint(f"({detail})", DIM))
 
-    def _show_reports(self, name: str):
+    def _show_reports(self, name: str) -> None:
         """All reports in one block above the last line, so that the last
         line alone still says whether it worked (Dani). Titled with the task
         that was called, also when the values come from its deps."""
@@ -131,7 +138,7 @@ class Runner:
     def _log_shown(self, task_name: str) -> str:
         return os.path.relpath(self._log_path(task_name), os.getcwd()).replace(os.sep, "/")
 
-    def _task_line(self, task: Task, outcome: Outcome):
+    def _task_line(self, task: Task, outcome: Outcome) -> None:
         ui = self.ui
         if outcome.skipped:
             ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint('up to date', DIM)}")
@@ -219,7 +226,9 @@ class Runner:
         """Does pls write to a terminal (status line, forced colors)?"""
         return self.ui.tty and _isatty(sys.stdout)
 
-    def _evaluate(self, task: Task, collected: list[bytes], judge_missing: bool):
+    def _evaluate(
+        self, task: Task, collected: list[bytes], judge_missing: bool
+    ) -> list[dict] | None:
         """The report rows of a task, kept for the end; None without report."""
         if not task.report:
             return None
@@ -235,7 +244,7 @@ class Runner:
         self.reports.append((task.name, rows))
         return rows
 
-    def _command(self, task: Task, line: str, extra: list[str]):
+    def _command(self, task: Task, line: str, extra: list[str]) -> str | list[str] | None:
         """What to hand to subprocess: a shell string or an argument list."""
         if task.shell:
             return (line + " " + commands.quote_for_shell(extra)) if extra else line
@@ -245,7 +254,16 @@ class Runner:
             return None
         return [exe] + argv[1:]
 
-    def _run_command(self, task, line, extra, mode, log, start, expected) -> tuple[int, bytes]:
+    def _run_command(
+        self,
+        task: Task,
+        line: str,
+        extra: list[str],
+        mode: str,
+        log: BinaryIO,
+        start: float,
+        expected: float | None,
+    ) -> tuple[int, bytes]:
         cmd = self._command(task, line, extra)
         if cmd is None:
             message = f"command not found: {commands.split(line)[0]}\n".encode()
@@ -282,13 +300,15 @@ class Runner:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
+        pipe = proc.stdout
+        assert pipe is not None  # because of stdout=PIPE
         chunks: list[bytes] = []
         keep = not stream or bool(task.report)  # for the failure output or the report
         # Incremental, so that a character split between two reads stays whole.
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
-        def read():
-            fd = proc.stdout.fileno()
+        def read() -> None:
+            fd = pipe.fileno()
             while True:
                 data = os.read(fd, 65536)
                 if not data:
@@ -314,13 +334,13 @@ class Runner:
             raise Interrupted() from None
         finally:
             if not reader.is_alive():  # the reader still uses it otherwise
-                proc.stdout.close()
+                pipe.close()
                 if stream:
                     self.ui.end_echo()
         self.ui.clear_status()
         return self._wait(proc), b"".join(chunks)
 
-    def _wait(self, proc) -> int:
+    def _wait(self, proc: subprocess.Popen[bytes]) -> int:
         try:
             return proc.wait()
         except KeyboardInterrupt:
@@ -328,7 +348,7 @@ class Runner:
             raise Interrupted() from None
 
     @staticmethod
-    def _stop(proc):
+    def _stop(proc: subprocess.Popen[bytes]) -> None:
         # Ctrl+C reaches the child too (same console); give it a moment.
         try:
             proc.wait(timeout=3)
@@ -336,7 +356,7 @@ class Runner:
             proc.kill()
             proc.wait()
 
-    def _show_failure(self, task: Task, line: str, output: bytes, log_path: str):
+    def _show_failure(self, task: Task, line: str, output: bytes, log_path: str) -> None:
         ui = self.ui
         lines = output.decode("utf-8", errors="replace").splitlines()
         shown = lines[-TAIL_LINES:]

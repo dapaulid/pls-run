@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import math
 import os
 import shutil
 import sys
 import threading
+
+TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
+if TYPE_CHECKING:
+    from typing import TextIO
 
 GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
 BAR_WIDTH = 20
@@ -38,7 +43,7 @@ def clip(text: str, width: int) -> str:
     return "".join(out) + "…" + ("\033[0m" if "\033[" in text else "")
 
 
-def _enable_windows_ansi(stream) -> bool:
+def _enable_windows_ansi(stream: TextIO) -> bool:
     """Windows consoles need a flag before they interpret ANSI colors."""
     if os.name != "nt":
         return True
@@ -60,7 +65,7 @@ def _enable_windows_ansi(stream) -> bool:
 
 
 class Ui:
-    def __init__(self, stream=None):
+    def __init__(self, stream: TextIO | None = None) -> None:
         self.out = stream or sys.stderr
         utf8_when_piped(self.out)
         self.tty = _isatty(self.out)
@@ -81,7 +86,7 @@ class Ui:
             return True
         return self.tty and _enable_windows_ansi(self.out)
 
-    def _symbols(self):
+    def _symbols(self) -> tuple[str, str, str]:
         try:
             # U+FE0E asks for the plain text form of ⚠: without it Windows
             # Terminal draws a wide emoji that covers the following space.
@@ -91,7 +96,7 @@ class Ui:
         except (UnicodeEncodeError, LookupError):
             return "OK", "X", "!"
 
-    def _bar_chars(self):
+    def _bar_chars(self) -> tuple[str, str]:
         # A thin line, Dani's choice (20.12.2026): full blocks showed a black
         # seam where the filled part meets the empty one. Without colors both
         # parts need their own character.
@@ -129,11 +134,11 @@ class Ui:
             return text
         return f"\033[{';'.join(codes)}m{text}\033[0m"
 
-    def line(self, text: str = ""):
+    def line(self, text: str = "") -> None:
         self.clear_status()
         self._write(text + "\n")
 
-    def _write(self, text: str):
+    def _write(self, text: str) -> None:
         # Child processes share our console and may switch ANSI processing
         # off again when they exit (git does in cmd.exe). So on a Windows
         # console we switch it on before every write; that costs microseconds.
@@ -142,7 +147,7 @@ class Ui:
         self.out.write(text)
         self.out.flush()
 
-    def status(self, text: str):
+    def status(self, text: str) -> None:
         """A single line that is overwritten in place (only on a terminal)."""
         if not self.tty:
             return
@@ -156,12 +161,12 @@ class Ui:
             self._write("\r\033[K" + clip(text, width))
             self._status_shown = True
 
-    def clear_status(self):
+    def clear_status(self) -> None:
         if self._status_shown:
             self._write("\r\033[K")
             self._status_shown = False
 
-    def echo(self, text: str):
+    def echo(self, text: str) -> None:
         """Output of a command (output: stream): it goes to stdout above the
         status line, which is cleared first and redrawn by the next tick."""
         if not text:
@@ -174,7 +179,7 @@ class Ui:
             sys.stdout.flush()
             self._line_start = text.endswith("\n")
 
-    def end_echo(self):
+    def end_echo(self) -> None:
         """After the command: finish a half line, so the summary gets its own."""
         with self._lock:
             if not self._line_start:
@@ -183,16 +188,18 @@ class Ui:
             self._line_start = True
 
 
-def utf8_when_piped(stream):
+def utf8_when_piped(stream: TextIO) -> None:
     """Piped output is read by tools that expect UTF-8 (Git Bash, CI, Claude);
     Python on Windows would use the ANSI code page there. A real console
     gets Unicode from Python anyway. Never crash on an unknown character."""
+    if not isinstance(stream, io.TextIOWrapper):
+        return  # replaced by a test, say; nothing to configure
     try:
         if _isatty(stream):
             stream.reconfigure(errors="replace")
         else:
             stream.reconfigure(encoding="utf-8", errors="replace")
-    except (AttributeError, ValueError):
+    except ValueError:
         pass
 
 
@@ -216,7 +223,7 @@ def interactive() -> bool:
         return False
 
 
-def _isatty(stream) -> bool:
+def _isatty(stream: TextIO) -> bool:
     try:
         return stream.isatty()
     except (AttributeError, ValueError):

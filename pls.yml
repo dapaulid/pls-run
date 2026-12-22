@@ -11,6 +11,12 @@ tasks:
       uv run ruff format --check .
       uv run ruff check .
 
+  typecheck:
+    desc: types, for Windows and Linux
+    run: |
+      uv run ty check --python-platform win32
+      uv run ty check --python-platform linux
+
   test:
     desc: all tests, in parallel (about 7 s)
     # 4 processes: measured faster than one per core (docs/design/toolchain.md)
@@ -19,4 +25,4 @@ tasks:
 
   check:
     desc: everything that must pass before a commit or release
-    deps: [lint, test]
+    deps: [lint, typecheck, test]

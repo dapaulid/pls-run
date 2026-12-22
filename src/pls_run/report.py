@@ -16,6 +16,7 @@ there was nothing to judge, `expected` is shown after a missed value.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from .ui import BOLD, DIM, RED, Ui
 
@@ -78,7 +79,7 @@ def evaluate(report: dict, text: str, judge_missing: bool, where: str) -> list[d
     return rows
 
 
-def _judge(row: dict, spec: dict, value: str | None, values: dict, judge_missing: bool):
+def _judge(row: dict, spec: dict, value: str | None, values: dict, judge_missing: bool) -> None:
     expects = []  # the whole expectation, shown when any part of it is missed
     ok = True
     if value is None:
@@ -111,13 +112,13 @@ def _judge(row: dict, spec: dict, value: str | None, values: dict, judge_missing
             row["expected"] = ", ".join(expects)
 
 
-def _resolve(want, values: dict) -> str:
+def _resolve(want: object, values: dict) -> str:
     """`${name}` becomes the value found for name; a value that was not found
     stays visible as `${name}`, so the expectation is missed and says why."""
     if not isinstance(want, str):
         return _number(want)
 
-    def sub(m):
+    def sub(m: re.Match[str]) -> str:
         v = values.get(m.group(1))
         return m.group(0) if v is None else v
 
@@ -131,7 +132,7 @@ def _float(text: str) -> float | None:
         return None
 
 
-def _number(x) -> str:
+def _number(x: object) -> str:
     """900 as 900, 0.5 as 0.5 (YAML gives int or float)."""
     return f"{x:g}" if isinstance(x, float) else str(x)
 
@@ -153,7 +154,9 @@ def stored(rows: list[dict]) -> list[dict]:
 # --- Display -------------------------------------------------------------------
 
 
-def render(ui: Ui, title: str, reports: list[tuple[str, list[dict]]], log_of) -> list[str]:
+def render(
+    ui: Ui, title: str, reports: list[tuple[str, list[dict]]], log_of: Callable[[str], str]
+) -> list[str]:
     """The block above the last line: rule, "<task> report", rule, the rows,
     rule. The task name in the normal color, so that reading from the top one
     sees at once what the report is about (Dani); "report" dim.
@@ -208,7 +211,7 @@ def _shown(r: dict, dash: str) -> str:
     return r["value"]
 
 
-def _chars(ui: Ui):
+def _chars(ui: Ui) -> tuple[str, str, str]:
     try:
         "─·—".encode(ui.out.encoding or "ascii")
         return "─", "·", "—"

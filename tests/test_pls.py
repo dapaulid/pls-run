@@ -33,7 +33,7 @@ PY = '"' + sys.executable.replace("\\", "/") + '"'
 
 
 class Project:
-    def __init__(self, files: str | dict[str, str]):
+    def __init__(self, files: str | dict[str, str]) -> None:
         """`files` by name, or just the text of pls.yml."""
         if isinstance(files, str):
             files = {"pls.yml": files}
@@ -42,7 +42,7 @@ class Project:
         for name, text in files.items():
             self.write(name, text)
 
-    def write(self, name: str, text: str):
+    def write(self, name: str, text: str) -> None:
         path = os.path.join(self.dir, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -63,12 +63,12 @@ class Project:
             stdin=subprocess.DEVNULL,
         )
 
-    def close(self):
+    def close(self) -> None:
         self.tmp.cleanup()
 
 
 class SplitTest(unittest.TestCase):
-    def test_split(self):
+    def test_split(self) -> None:
         self.assertEqual(commands.split("a  b\tc"), ["a", "b", "c"])
         self.assertEqual(commands.split("""a "b c" 'd "e"' """), ["a", "b c", 'd "e"'])
         self.assertEqual(commands.split(r"C:\tools\x.exe --p=a\b"), [r"C:\tools\x.exe", r"--p=a\b"])
@@ -84,7 +84,7 @@ class PlsTest(unittest.TestCase):
         self.addCleanup(p.close)
         return p
 
-    def test_list(self):
+    def test_list(self) -> None:
         p = self.project("""
             tasks:
               build:
@@ -95,7 +95,7 @@ class PlsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertRegex(r.stdout, r"build +builds it")
 
-    def test_success_is_quiet_and_args_pass_through(self):
+    def test_success_is_quiet_and_args_pass_through(self) -> None:
         p = self.project("""
             tasks:
               echo:
@@ -110,7 +110,7 @@ class PlsTest(unittest.TestCase):
         r = p.pls("-v", "echo", "-v")  # -v after the task belongs to the task
         self.assertIn("['-v']", r.stdout)
 
-    def test_failure_shows_tail_and_exit_code(self):
+    def test_failure_shows_tail_and_exit_code(self) -> None:
         p = self.project("""
             tasks:
               bad:
@@ -132,7 +132,7 @@ class PlsTest(unittest.TestCase):
         self.assertIn("step one", log)
         self.assertNotIn("never", log)
 
-    def test_live_output(self):
+    def test_live_output(self) -> None:
         p = self.project("""
             tasks:
               show:
@@ -142,7 +142,7 @@ class PlsTest(unittest.TestCase):
         r = p.pls("show")
         self.assertEqual(r.stdout.strip(), "42")
 
-    def test_stream_without_terminal_is_live(self):
+    def test_stream_without_terminal_is_live(self) -> None:
         # Piped (as here): no status line, and no FORCE_COLOR forced on the
         # command, so no color codes end up in a file or pipe.
         p = self.project("""
@@ -155,8 +155,9 @@ class PlsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), "42 None")
 
-    @unittest.skipUnless(sys.platform != "win32", "needs a pseudo terminal (pty)")
-    def test_stream_on_a_terminal(self):
+    def test_stream_on_a_terminal(self) -> None:
+        if sys.platform == "win32":  # not a decorator: ty understands this
+            self.skipTest("needs a pseudo terminal (pty)")
         import pty
 
         p = self.project("""
@@ -194,7 +195,7 @@ class PlsTest(unittest.TestCase):
         # The half line at the end is finished before the summary.
         self.assertRegex(text, r"äö\r?\n.*show succeeded")
 
-    def test_deps_run_once_in_order(self):
+    def test_deps_run_once_in_order(self) -> None:
         p = self.project("""
             tasks:
               a:
@@ -214,7 +215,7 @@ class PlsTest(unittest.TestCase):
         self.assertIn("✓ a", r.stderr)
         self.assertIn("✓ all succeeded", r.stderr)
 
-    def test_include_and_override(self):
+    def test_include_and_override(self) -> None:
         p = self.project(
             {
                 "pls.yml": """
@@ -239,7 +240,7 @@ class PlsTest(unittest.TestCase):
         self.assertRegex(r.stdout, r"hello +mine")
         self.assertRegex(r.stdout, r"clean +shared clean  \(shared/common.yml\)")
 
-    def test_cache(self):
+    def test_cache(self) -> None:
         p = self.project(
             {
                 "pls.yml": """
@@ -263,7 +264,7 @@ class PlsTest(unittest.TestCase):
         self.assertIn("succeeded", p.pls("build").stderr)
         self.assertIn("up to date", p.pls("build").stderr)
 
-    def test_command_not_found_when_live(self):
+    def test_command_not_found_when_live(self) -> None:
         # The message went only to the log, and live output shows no log.
         p = self.project("""
             tasks:
@@ -275,13 +276,13 @@ class PlsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 127)
         self.assertIn("command not found: no-such-program-xyz", r.stderr)
 
-    def test_command_not_found(self):
+    def test_command_not_found(self) -> None:
         p = self.project({"pls.yml": "tasks:\n  x:\n    run: 'no-such-command-pls'\n"})
         r = p.pls("x")
         self.assertEqual(r.returncode, 127)
         self.assertIn("command not found: no-such-command-pls", r.stdout)
 
-    def test_unknown_task_suggests(self):
+    def test_unknown_task_suggests(self) -> None:
         p = self.project({"pls.yml": "tasks:\n  build:\n    run: 'x'\n"})
         r = p.pls("biuld")
         self.assertEqual(r.returncode, 2)
@@ -294,7 +295,7 @@ class BuiltinTest(unittest.TestCase):
         self.addCleanup(p.close)
         return p
 
-    def test_clean(self):
+    def test_clean(self) -> None:
         p = self.project({"pls.yml": "tasks: {}\n", "build/sub/a.txt": "x", "keep.txt": "y"})
         os.chmod(os.path.join(p.dir, "build", "sub", "a.txt"), 0o444)  # read-only
         r = p.pls("clean")
@@ -303,7 +304,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(p.dir, "keep.txt")))
         self.assertIn("nothing to clean", p.pls("clean").stderr)
 
-    def test_listed_last_and_overridable(self):
+    def test_listed_last_and_overridable(self) -> None:
         p = self.project("""
             tasks:
               clean:
@@ -317,7 +318,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertLess(out.index("zebra"), out.index("clean-all"))
         self.assertIn("(built-in)", out)
 
-    def test_clean_all(self):
+    def test_clean_all(self) -> None:
         p = self.project(
             {
                 ".gitignore": "ignored.txt\nbuild/\n",
@@ -341,7 +342,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls")))
         self.assertIn("nothing to remove", p.pls("clean-all").stderr)
 
-    def test_without_pls_yml_only_init_works(self):
+    def test_without_pls_yml_only_init_works(self) -> None:
         p = self.project({})
         for args in [(), ("clean",)]:
             r = p.pls(*args)
@@ -356,7 +357,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), "hello from pls")
 
-    def test_init_finds_npm_scripts_and_python_tests(self):
+    def test_init_finds_npm_scripts_and_python_tests(self) -> None:
         p = self.project(
             {
                 "package.json": """{"scripts": {"build": "node b.mjs", "pretest": "x", "test": "vitest",
@@ -379,7 +380,7 @@ class BuiltinTest(unittest.TestCase):
         config = load(os.path.join(p.dir, "pls.yml"))
         self.assertEqual(config.tasks["test"].commands, ["python -m unittest discover -s tests"])
 
-    def test_init_never_overwrites(self):
+    def test_init_never_overwrites(self) -> None:
         p = self.project({"pls.yml": "tasks:\n  mine:\n    run: 'PY -c pass'\n"})
         r = p.pls("init")
         self.assertEqual(r.returncode, 1)
@@ -387,7 +388,7 @@ class BuiltinTest(unittest.TestCase):
         with open(os.path.join(p.dir, "pls.yml"), encoding="utf-8") as f:
             self.assertIn("mine", f.read())
 
-    def test_init_below_a_project(self):
+    def test_init_below_a_project(self) -> None:
         p = self.project({"pls.yml": "tasks:\n  mine:\n    run: 'PY -c pass'\n"})
         sub = os.path.join(p.dir, "sub")
         os.makedirs(sub)
@@ -406,7 +407,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertIn("note: ../pls.yml covered this directory so far", r.stderr)
         self.assertTrue(os.path.exists(os.path.join(sub, "pls.yml")))
 
-    def test_install_plan(self):
+    def test_install_plan(self) -> None:
         # -n only shows the commands; really installing would touch the machine.
         p = self.project(
             {
@@ -419,7 +420,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("$ npm install\n$ npm link\n$ uv tool install --editable .\n", r.stderr)
 
-    def test_install_refuses_to_replace_itself(self):
+    def test_install_refuses_to_replace_itself(self) -> None:
         # Named like the environment this Python runs from, the project looks
         # like the tool pls itself runs from (see install._is_running_tool).
         name = os.path.basename(os.path.normpath(sys.prefix))
@@ -435,7 +436,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertIn("Run it yourself: uv tool install --editable .", r.stderr)
         self.assertNotIn("$ uv", r.stderr)
 
-    def test_install_without_command(self):
+    def test_install_without_command(self) -> None:
         p = self.project(
             {
                 "pls.yml": "tasks: {}\n",
@@ -450,7 +451,7 @@ class BuiltinTest(unittest.TestCase):
         self.assertNotIn("uv tool", r.stderr)
         self.assertIn("no [project.scripts]", r.stderr)
 
-    def test_install_nothing_or_missing_program(self):
+    def test_install_nothing_or_missing_program(self) -> None:
         p = self.project({"pls.yml": "tasks: {}\n"})
         self.assertIn("nothing to install", p.pls("install").stderr)
         self.assertEqual(p.pls("install", "--now").returncode, 2)
@@ -461,7 +462,7 @@ class BuiltinTest(unittest.TestCase):
 
 
 class ReleaseTest(unittest.TestCase):
-    def test_parse_changelog(self):
+    def test_parse_changelog(self) -> None:
         from pls_run.release import ReleaseError, parse_changelog
 
         s = parse_changelog(
@@ -478,7 +479,7 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseError, "cannot read"):
             parse_changelog("## Version two\n")
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.remote = os.path.join(self.tmp.name, "remote.git")
@@ -494,7 +495,7 @@ class ReleaseTest(unittest.TestCase):
             self.git("config", key, value)
         self.git("checkout", "-q", "-b", "main")
 
-    def git(self, *args, cwd=None) -> str:
+    def git(self, *args: str, cwd: str | None = None) -> str:
         return subprocess.run(
             ["git", *args],
             cwd=cwd or self.work,
@@ -504,14 +505,14 @@ class ReleaseTest(unittest.TestCase):
             encoding="utf-8",
         ).stdout.strip()
 
-    def commit(self, files: dict[str, str], message="change"):
+    def commit(self, files: dict[str, str], message: str = "change") -> None:
         for name, text in files.items():
             with open(os.path.join(self.work, name), "w", encoding="utf-8") as f:
                 f.write(textwrap.dedent(text).replace("PY", PY))
         self.git("add", "-A")
         self.git("commit", "-q", "-m", message)
 
-    def release(self, answer=True) -> tuple[int, str]:
+    def release(self, answer: bool = True) -> tuple[int, str]:
         import contextlib
         import io
         from unittest import mock
@@ -527,7 +528,7 @@ class ReleaseTest(unittest.TestCase):
             code = rel.release(config, Ui(out), [])
         return code, out.getvalue()
 
-    def test_full_release(self):
+    def test_full_release(self) -> None:
         self.commit(
             {
                 "pls.yml": "tasks:\n  check:\n    run: 'PY -c pass'\n",
@@ -565,7 +566,7 @@ class ReleaseTest(unittest.TestCase):
             self.git("rev-parse", "release", cwd=self.remote), self.git("rev-parse", "HEAD")
         )
 
-    def test_refuses_dirty_or_failing_check(self):
+    def test_refuses_dirty_or_failing_check(self) -> None:
         self.commit(
             {
                 "pls.yml": "tasks:\n  check:\n    run: 'PY -c \"exit(1)\"'\n",
@@ -581,7 +582,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("check failed, nothing tagged", out)
         self.assertEqual(self.git("tag"), "")
 
-    def test_refuses_without_terminal(self):
+    def test_refuses_without_terminal(self) -> None:
         self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0\n"})
         env = dict(os.environ, PYTHONPATH=SRC, NO_COLOR="1")
         r = subprocess.run(
@@ -600,7 +601,7 @@ class ReleaseTest(unittest.TestCase):
 
 
 class VersionTest(unittest.TestCase):
-    def test_changelog_matches_version(self):
+    def test_changelog_matches_version(self) -> None:
         """pls release tags the top heading of CHANGELOG.md; it must be the version we ship."""
         import re
 
@@ -608,12 +609,12 @@ class VersionTest(unittest.TestCase):
 
         root = os.path.dirname(SRC)
         with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
-            top = re.search(r"^## +(\S+)", f.read(), re.MULTILINE).group(1)
+            top = re.findall(r"^## +(\S+)", f.read(), re.MULTILINE)[0]
         self.assertIn(top, ("Unreleased", __version__))
 
 
 class ConfigTest(unittest.TestCase):
-    def check_error(self, text: str, expected: str):
+    def check_error(self, text: str, expected: str) -> None:
         p = Project({"pls.yml": text})
         try:
             with self.assertRaises(ConfigError) as cm:
@@ -622,7 +623,7 @@ class ConfigTest(unittest.TestCase):
         finally:
             p.close()
 
-    def test_errors(self):
+    def test_errors(self) -> None:
         self.check_error("tasks:\n  a:\n    rnu: 'x'\n", "did you mean 'run'")
         self.check_error("tasks:\n  a:\n    run: yes\n", "single quotes")
         self.check_error("tasks:\n  no:\n    run: 'x'\n", "is not text")
@@ -633,7 +634,7 @@ class ConfigTest(unittest.TestCase):
         self.check_error("tasks:\n  a:\n    desc: d\n", "needs run or deps")
         self.check_error("include: [pls.yml]\n", "include cycle")
 
-    def test_report_errors(self):
+    def test_report_errors(self) -> None:
         def report(entries: str, extra: str = "") -> str:
             return f"tasks:\n  a:\n    run: 'x'\n{extra}    report:\n{entries}"
 
@@ -665,7 +666,7 @@ class ConfigTest(unittest.TestCase):
             report("      t: { match: 'x' }\n", "    output: live\n"), "use output: stream"
         )
 
-    def test_dependency_cycle(self):
+    def test_dependency_cycle(self) -> None:
         p = Project({"pls.yml": "tasks:\n  a:\n    deps: [b]\n  b:\n    deps: [a]\n"})
         try:
             r = p.pls("a")
@@ -676,7 +677,7 @@ class ConfigTest(unittest.TestCase):
 
 
 class TaskCacheTest(unittest.TestCase):
-    def test_two_runs_at_once_keep_a_failure(self):
+    def test_two_runs_at_once_keep_a_failure(self) -> None:
         # Run A starts, run B fails task x and forgets it, then A finishes y.
         # A must not write back the x entry it read at its start, or the
         # failed x would count as up to date.
@@ -737,10 +738,10 @@ class ReportTest(unittest.TestCase):
         """A task `measure` running fake.py in the given mode, with REPORT."""
         return self.project(f"measure:\n  run: 'PY fake.py {mode}'\n{extra}" + self.REPORT)
 
-    def last_line(self, r) -> str:
+    def last_line(self, r: subprocess.CompletedProcess) -> str:
         return r.stderr.rstrip("\n").splitlines()[-1]
 
-    def test_all_expectations_met(self):
+    def test_all_expectations_met(self) -> None:
         p = self.measure("good")
         r = p.pls("measure")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -752,7 +753,7 @@ class ReportTest(unittest.TestCase):
         self.assertRegex(self.last_line(r), "measure succeeded")
         self.assertEqual(r.stdout, "")  # on-error: the output stays hidden
 
-    def test_missed_expectations_fail_without_output_tail(self):
+    def test_missed_expectations_fail_without_output_tail(self) -> None:
         p = self.measure("bad")
         r = p.pls("measure")
         self.assertEqual(r.returncode, 1)
@@ -766,7 +767,7 @@ class ReportTest(unittest.TestCase):
         # The command worked: the report says what is wrong, no output tail.
         self.assertNotIn("measurement 49", r.stdout + r.stderr)
 
-    def test_failed_command_shows_tail_and_does_not_judge_missing(self):
+    def test_failed_command_shows_tail_and_does_not_judge_missing(self) -> None:
         p = self.measure("crash")
         r = p.pls("measure")
         self.assertEqual(r.returncode, 3)
@@ -775,7 +776,7 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("expected a value", r.stderr)
         self.assertRegex(self.last_line(r), "measure FAILED")
 
-    def test_lists_are_cut_and_kept_for_up_to_date(self):
+    def test_lists_are_cut_and_kept_for_up_to_date(self) -> None:
         p = self.project("""\
               measure:
                 run: 'PY fake.py good'
@@ -793,7 +794,7 @@ class ReportTest(unittest.TestCase):
         report = lambda r: r.stderr[: r.stderr.rindex("\n", 0, len(r.stderr) - 1)]
         self.assertEqual(report(again), report(first))
 
-    def test_several_tasks_in_one_block(self):
+    def test_several_tasks_in_one_block(self) -> None:
         p = self.project("""\
               a:
                 run: 'PY fake.py good'
@@ -815,7 +816,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(r.stderr.count("report\n"), 1)
         self.assertIn("\nboth report\n", r.stderr)  # the task that was called
 
-    def test_stream_and_verbose_still_read_the_output(self):
+    def test_stream_and_verbose_still_read_the_output(self) -> None:
         p = self.measure("good", "  output: stream\n")
         for args in (["measure"], ["-v", "measure"]):
             r = p.pls(*args)
@@ -823,7 +824,7 @@ class ReportTest(unittest.TestCase):
             self.assertIn("measurement 49", r.stdout)  # shown as it happens
             self.assertIn("pressure     1013\n", r.stderr)
 
-    def test_invalid_pattern_found_when_run(self):
+    def test_invalid_pattern_found_when_run(self) -> None:
         p = self.project("measure:\n  run: 'PY fake.py good'\n  report:\n    t: { match: '(x' }\n")
         r = p.pls("measure")
         self.assertEqual(r.returncode, 2)
@@ -833,7 +834,7 @@ class ReportTest(unittest.TestCase):
 class TimingsTest(unittest.TestCase):
     """Earlier run times for the progress bar (.pls/timings.json)."""
 
-    def test_successful_runs_are_kept_per_arguments(self):
+    def test_successful_runs_are_kept_per_arguments(self) -> None:
         from pls_run.timings import estimate
 
         p = Project("""\
@@ -852,7 +853,7 @@ class TimingsTest(unittest.TestCase):
         self.assertIsNotNone(estimate(p.dir, "ok --x 1"))
         self.assertIsNone(estimate(p.dir, "bad"))  # a failure is not a timing
 
-    def test_median_of_the_last_runs(self):
+    def test_median_of_the_last_runs(self) -> None:
         from pls_run.timings import ESTIMATE_RUNS, KEEP_KEYS, estimate, record
 
         p = Project({})
@@ -866,7 +867,7 @@ class TimingsTest(unittest.TestCase):
         self.assertIsNone(estimate(p.dir, "t"))  # the least recent key went first
         self.assertEqual(estimate(p.dir, f"other {KEEP_KEYS - 1}"), 1)
 
-    def test_timings_table(self):
+    def test_timings_table(self) -> None:
         import json
 
         from pls_run.timings import KEEP_RUNS, record
@@ -917,7 +918,7 @@ class TimingsTest(unittest.TestCase):
         with open(os.path.join(p.dir, ".pls", "timings.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["test"]["runs"], [1] * KEEP_RUNS)
 
-    def test_reset(self):
+    def test_reset(self) -> None:
         from pls_run.timings import estimate, record
 
         p = Project({"pls.yml": "tasks: {}\n"})
@@ -937,7 +938,7 @@ class TimingsTest(unittest.TestCase):
         self.assertIn("reset timings of 1 task(s)", p.pls("timings", "--reset").stderr)
         self.assertIsNone(estimate(p.dir, "typecheck"))
 
-    def test_first_format_still_read(self):
+    def test_first_format_still_read(self) -> None:
         from pls_run.state import write_json
         from pls_run.timings import estimate, record
 
@@ -948,7 +949,7 @@ class TimingsTest(unittest.TestCase):
         record(p.dir, "t", 7)
         self.assertEqual(estimate(p.dir, "t"), 5.5)
 
-    def test_progress_text(self):
+    def test_progress_text(self) -> None:
         import io
 
         from pls_run.ui import Ui
@@ -966,7 +967,7 @@ class TimingsTest(unittest.TestCase):
         widths = {len(ui.progress(e, 3600)) for e in [0.1, 3000, 3599]}
         self.assertEqual(len(widths), 1)
 
-    def test_echo_and_status_line(self):
+    def test_echo_and_status_line(self) -> None:
         """output: stream: the command's output goes above the status line,
         and the status line never lands behind a half line."""
         import io
@@ -975,7 +976,7 @@ class TimingsTest(unittest.TestCase):
         from pls_run.ui import Ui
 
         class Tty(io.StringIO):
-            def isatty(self):
+            def isatty(self) -> bool:
                 return True
 
         screen = Tty()  # stdout and stderr on the same terminal
@@ -992,7 +993,7 @@ class TimingsTest(unittest.TestCase):
             screen.getvalue(), "\r\033[KA\r\033[Kone\nhalf done\n\r\033[KC\r\033[Klast\n"
         )
 
-    def test_clip_counts_only_visible_characters(self):
+    def test_clip_counts_only_visible_characters(self) -> None:
         from pls_run.ui import clip
 
         red = "\033[31mabc\033[0m"
@@ -1025,7 +1026,7 @@ class ConfigCacheTest(unittest.TestCase):
             """,
     }
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.p = Project(self.FILES)
         self.addCleanup(self.p.close)
         self.cache_file = os.path.join(self.p.dir, ".pls", "config.json")
@@ -1063,7 +1064,7 @@ class ConfigCacheTest(unittest.TestCase):
         with open(self.cache_file, encoding="utf-8") as f:
             return f.read()
 
-    def test_hit_skips_yaml_and_gives_the_same(self):
+    def test_hit_skips_yaml_and_gives_the_same(self) -> None:
         first, parsed = self.list_tasks()
         self.assertTrue(parsed)
         self.assertTrue(os.path.isfile(self.cache_file))
@@ -1076,7 +1077,7 @@ class ConfigCacheTest(unittest.TestCase):
             [],
         )
 
-    def test_change_in_included_file_is_seen(self):
+    def test_change_in_included_file_is_seen(self) -> None:
         self.list_tasks()
         self.p.write(
             "shared/common.yml",
@@ -1092,7 +1093,7 @@ class ConfigCacheTest(unittest.TestCase):
         self.assertIn("changed and longer", out)
         self.assertFalse(self.list_tasks()[1])
 
-    def test_errors_are_not_cached(self):
+    def test_errors_are_not_cached(self) -> None:
         self.list_tasks()
         before = self.read_cache()
         self.p.write("pls.yml", "tasks:\n  no:\n    run: 'x'\n")
@@ -1102,7 +1103,7 @@ class ConfigCacheTest(unittest.TestCase):
             self.assertIn("is not text", r.stderr)
         self.assertEqual(self.read_cache(), before)
 
-    def test_broken_or_old_cache_is_ignored(self):
+    def test_broken_or_old_cache_is_ignored(self) -> None:
         self.list_tasks()
         for text in ("not json {", '{"format": 0, "files": {}}', "[]"):
             with open(self.cache_file, "w", encoding="utf-8") as f:

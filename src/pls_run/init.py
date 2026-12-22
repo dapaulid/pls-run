@@ -77,10 +77,10 @@ def detect(root: str) -> list[dict]:
     tasks: list[dict] = []
     taken: set[str] = set()
 
-    def add(**task):
-        if task["name"] not in taken:
-            taken.add(task["name"])
-            tasks.append(task)
+    def add(name: str, **keys: object) -> None:
+        if name not in taken:
+            taken.add(name)
+            tasks.append({"name": name, **keys})
 
     for name, command in _npm_scripts(root):
         add(name=name, desc=_short(command), run=f"npm run {name}")

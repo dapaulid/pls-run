@@ -10,7 +10,7 @@ import os
 import sys
 
 from . import __version__
-from .config import BUILTIN, FILENAME, ConfigError, find, load, suggest
+from .config import BUILTIN, FILENAME, Config, ConfigError, find, load, suggest
 from .runner import Runner
 from .ui import BOLD, CYAN, DIM, RED, Ui, utf8_when_piped
 
@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
-def show_list(config, path: str):
+def show_list(config: Config, path: str) -> None:
     ui = Ui(sys.stdout)
     own = os.path.basename(path)
     width = max((len(n) for n in config.tasks), default=0)

@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from collections.abc import Callable
 
 from .config import BUILTIN, CONFIG_CACHE, FILENAME, Config, Task
 from .state import STATE_DIR
@@ -149,7 +150,7 @@ def _release(config: Config, ui: Ui, args: list[str]) -> int:
 TIMINGS_BAR = 20
 
 
-def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]):
+def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]) -> None:
     """Look chosen by Dani from three previews (20.12.2026): the median right
     after the name, bright, with a bar like the progress bar, so you see at a
     glance what eats the time; the rest gray; the count of runs near the end.
@@ -162,7 +163,7 @@ def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]):
     bar_line, cross, rule = ("│", "┼", "─") if plain else ("|", "+", "-")
     top = rows[0][0]
 
-    def right(i, c):
+    def right(i: int, c: str) -> str:
         return c.rjust(w[i])
 
     head = (
@@ -274,7 +275,7 @@ def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(args, 127, "", "git not found")
 
 
-def _remove_tree(path: str):
+def _remove_tree(path: str) -> None:
     if not os.path.isdir(path):
         return
     if sys.version_info >= (3, 12):
@@ -283,7 +284,7 @@ def _remove_tree(path: str):
         shutil.rmtree(path, onerror=_make_writable_and_retry)
 
 
-def _make_writable_and_retry(func, path, _exc):
+def _make_writable_and_retry(func: Callable[[str], object], path: str, _exc: object) -> None:
     # Windows refuses to delete read-only files (git objects, some npm files).
     os.chmod(path, stat.S_IWRITE)
     func(path)
