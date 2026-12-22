@@ -10,7 +10,7 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 pls check                                     # lint, types and all tests (pls runs on itself, see pls.yml)
 pls coverage                                  # all tests with coverage and the uncovered lines (in .pls/logs/coverage.log); minimum 90 %, checked in CI
 pls format                                    # format and apply safe lint fixes (ruff); goes into the same commit as the change
-uv run pytest -n 4                            # the same without pls (about 7 s); uv creates .venv from uv.lock
+uv run pytest -n 4                            # only the tests (about 7 s); uv creates .venv from uv.lock
 uv run pytest -k report                       # only tests whose name contains "report"
 PYTHONPATH=src python -m pls_run [args]       # run from source without installing
 uv tool install --editable .                  # install pls and pls-run from this folder (editable); not `pls install`: pls cannot replace itself while it runs
@@ -40,6 +40,7 @@ uv tool install --editable .                  # install pls and pls-run from thi
 * Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`; names needed only in annotations go into an `if TYPE_CHECKING:` block with our own `TYPE_CHECKING = False`, see `ui.py`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
 * When YAML parsing changes (loader, constructors), raise `CACHE_FORMAT` in `config.py`, or old cache entries survive in editable installs.
 * Everything is annotated, private functions and tests too (ruff `ANN`), and `pls typecheck` runs ty for Windows and Linux. For code of one platform ask `sys.platform` or `os.name` in an `if`, which ty understands.
+* Tools and settings: `pyproject.toml`, `uv.lock`, reasons and known traps in `docs/design/toolchain.md`. Tool updates (`uv lock --upgrade`) are a commit of their own.
 * Only dependency is PyYAML. Python 3.11 or newer (3.10 is out of support since October 2026; 3.11 brings `tomllib`).
 * Must behave the same on Windows (PowerShell, Git Bash) and Linux (CI).
 * New keys in `pls.yml` need validation in `config.py`, a test, and a row in the README table.

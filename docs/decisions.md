@@ -32,6 +32,15 @@ Projects install it in CI from the `release` branch (`pipx install git+https://g
 
 Rejected: keeping it only local (it would lie around and be forgotten); publishing to PyPI (not needed for now).
 
+## Development tools
+
+uv, ruff, ty, pytest, coverage and CI on Windows and Linux (22.12.2026). Reasons, measurements and traps: [design/toolchain.md](design/toolchain.md). In short:
+
+* **Development dependencies of this project**, pinned in `uv.lock`; users of pls get only PyYAML. Rejected: shipping the tools with pls for all our projects. One pls update could turn every project's CI red at once, and pytest and ty need the project's own environment anyway.
+* **ty, not mypy**: they found the same problems once the code was annotated, ty is faster and comes from the makers of uv and ruff. It is young (1.0 since 1.12.2026), but going back to mypy would be easy.
+* **Coverage at least 90 %** (Dani), checked in CI, not in `pls check`: it doubles the time.
+* No git hooks: `pls check` and CI are enough.
+
 ## Name
 
 `pls` reads naturally ("pls test") and is short. There is a niche `ls` replacement also called `pls`. Which one runs depends on PATH order, so `pls-run` is installed as a second, unambiguous name.

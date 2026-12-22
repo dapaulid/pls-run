@@ -235,7 +235,13 @@ Colors: off when output is piped, on with `FORCE_COLOR` or in GitHub Actions, ne
 ## Development
 
 ```bash
-uv run pytest -n 4    # uv sets up .venv with the versions from uv.lock
+pls check       # format, lint, types and all tests; must pass before every commit
+pls format      # format the code and apply safe lint fixes
+pls coverage    # all tests with coverage, at least 90 %
 ```
+
+The tools (ruff, ty, pytest) come through [uv](https://docs.astral.sh/uv/), which sets up `.venv` with the versions from `uv.lock` on first use. Without pls: `uv run python -m pls_run check`. GitHub Actions runs the same on Windows and Linux with Python 3.11 and 3.15.
+
+`git blame` can skip the commit that formatted all code, once per clone: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 Design decisions and what we rejected: [docs/decisions.md](docs/decisions.md).

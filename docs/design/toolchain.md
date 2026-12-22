@@ -1,10 +1,10 @@
 # Python toolchain: format, lint, typecheck, test, coverage, CI
 
-Status: planned 22.12.2026 (Dani and Claude), steps 1 to 6 built, the rest open. pls-run is the pilot for all our Python projects.
+Status: built 22.12.2026 (Dani and Claude), all seven steps. pls-run is the pilot for all our Python projects.
 
 ## Why
 
-Change code without fear that something breaks or the quality drops. Today there are 52 good end-to-end tests, but nothing checks format, lint rules or types, coverage is unknown, and no CI runs the tests on Linux although pls must behave the same there.
+Change code without fear that something breaks or the quality drops. Before this there were 52 good end-to-end tests, but nothing checked format, lint rules or types, coverage was unknown, and no CI ran the tests on Linux although pls must behave the same there.
 
 ## Decisions
 
@@ -23,6 +23,8 @@ Change code without fear that something breaks or the quality drops. Today there
 * ty instead of mypy: both found the same problems once the code was annotated; ty is faster and comes from the makers of uv and ruff.
 
 ## Tasks
+
+As planned; the current ones are in `pls.yml`.
 
 ```yaml
 tasks:
@@ -59,7 +61,7 @@ tasks:
 
 `coverage` is not part of `check`, because it takes about twice as long as `test`. CI runs it once per system, with the newest Python. `pls release` runs `check`, so a release gets lint and types for free.
 
-## Measured (22.12.2026, Dani's Windows machine, in a copy)
+## Measured before (22.12.2026, Dani's Windows machine, in a copy)
 
 | What | Result |
 |---|---|
@@ -70,6 +72,17 @@ tasks:
 | ruff, missing annotations (`ANN`) | 89 in `src`, 65 in `tests` |
 | ty | 4 findings, 2 in `src` and 2 in `tests` |
 | Files that `ruff format` changes, at 88 / 100 / 120 columns | 12 / 11 / 10 of 16 |
+
+## Result
+
+| What | Before | After |
+|---|---|---|
+| All tests | 17 s (52 tests) | about 7 to 9 s (62 tests) |
+| `pls check` | tests only | lint 0.2 s, types 0.3 s, tests |
+| Coverage | 89 % | 91 % on Windows, 90.5 % on Linux |
+| Startup (median of 40) | 95.3 ms | 96.3 ms, close to the noise |
+
+What it found: one bug in pls (`clean-all` on Linux, by running there at all), three tests that only worked on our machines. ruff and ty found no bug, but assumptions that were written nowhere. Three bugs seeded on purpose that ty and mypy had missed before are caught since everything is annotated, and the new tests caught all five bugs seeded to check them.
 
 ## Known traps
 
@@ -99,4 +112,4 @@ One commit each, `pls check` green after every one. CI comes before the large ch
 ## Settings
 
 * Line length 100 (Dani, 22.12.2026). The code is written for about that width: 108 lines are longer than 88, 32 longer than 100, 1 longer than 120.
-* Coverage minimum 90 % (Dani, 22.12.2026), with branches. Linux may differ from the 89 % measured on Windows, some code runs only on one of the two.
+* Coverage minimum 90 % (Dani, 22.12.2026), with branches. Linux is about half a point lower than Windows, some code runs only on one of the two.
