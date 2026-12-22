@@ -180,11 +180,14 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         line.removeprefix("Would remove ").strip()
         for line in preview.stdout.splitlines() if line.strip()
     ]
-    # git does not list our state folder (its .gitignore ignores itself).
+    # We judge our state folder ourselves: whether git lists it (its .gitignore
+    # ignores itself) depends on the git: on Linux yes, as a folder or file by
+    # file, with git 2.30 on Windows no.
+    paths = [p for p in paths if not p.startswith(f"{STATE_DIR}/")]
     # It does not count if it holds only the config cache: every pls run
     # writes that one again, so clean-all would never say "nothing to remove".
     state = os.path.join(config.root, STATE_DIR)
-    if _has_state(state) and f"{STATE_DIR}/" not in paths:
+    if _has_state(state):
         paths.append(f"{STATE_DIR}/")
     if not paths:
         ui.line(ui.paint("nothing to remove (no ignored files)", DIM))

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New `report` for a task: values pulled out of the output with regular expressions, shown above the last line, with expectations (`equals`, `tolerance`, `min`, `max`) that fail the task when missed
+- Fix: on Linux `pls clean-all` always listed `.pls/` and never said `nothing to remove`
 
 ## 0.4.0 – pls init
 
