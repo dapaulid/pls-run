@@ -282,6 +282,73 @@ class PlsTest(unittest.TestCase):
         self.assertEqual(r.returncode, 127)
         self.assertIn("command not found: no-such-command-pls", r.stdout)
 
+    def test_options(self) -> None:
+        from pls_run import __version__
+
+        p = self.project("tasks:\n  hi:\n    run: 'x'\n")
+        for option in ("-V", "--version"):
+            self.assertEqual(p.pls(option).stdout, f"pls {__version__}\n")
+        for option in ("-h", "--help"):
+            self.assertIn("usage: pls [options] [task [args...]]", p.pls(option).stdout)
+        self.assertEqual(p.pls("-l").stdout, p.pls().stdout)
+        r = p.pls("--bogus", "hi")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("unknown option --bogus", r.stderr)
+
+    def test_shell_task_quotes_arguments(self) -> None:
+        p = self.project("""
+            tasks:
+              show:
+                shell: true
+                output: live
+                run: 'PY -c "import sys; print(sys.argv[1:])"'
+            """)
+        r = p.pls("show", "two words", "c")
+        self.assertEqual(r.stdout.strip(), "['two words', 'c']", r.stderr)
+
+    def test_interrupted(self) -> None:
+        """Ctrl+C ends the command, and the task does not count as done."""
+        for output in ("on-error", "live"):
+            with self.subTest(output):
+                self.interrupt(output)
+
+    def interrupt(self, output: str) -> None:
+        import io
+        from unittest import mock
+
+        from pls_run.runner import INTERRUPTED, Runner
+        from pls_run.ui import Ui
+
+        p = self.project(f"""
+            tasks:
+              slow:
+                output: {output}
+                sources: [pls.yml]
+                run: 'PY -c "import time; time.sleep(20)"'
+            """)
+        wait = subprocess.Popen.wait
+        waiting_for: list[subprocess.Popen] = []
+
+        def interrupted_wait(proc: subprocess.Popen, timeout: float | None = None) -> int:
+            waiting_for.append(proc)
+            if len(waiting_for) == 1:
+                raise KeyboardInterrupt
+            # The command ignores Ctrl+C. Do not wait the real 3 s for that.
+            return wait(proc, None if timeout is None else 0.1)
+
+        out = io.StringIO()
+        runner = Runner(load(os.path.join(p.dir, "pls.yml")), Ui(out))
+        with (
+            mock.patch.object(subprocess.Popen, "wait", interrupted_wait),
+            mock.patch.object(
+                Ui, "status", side_effect=KeyboardInterrupt if output == "on-error" else None
+            ),
+        ):
+            self.assertEqual(runner.run("slow", []), INTERRUPTED, output)
+        self.assertIn("slow interrupted", out.getvalue())
+        self.assertIsNotNone(waiting_for[0].poll(), "the command still runs")
+        self.assertFalse(os.path.exists(os.path.join(p.dir, ".pls", "cache.json")))
+
     def test_unknown_task_suggests(self) -> None:
         p = self.project({"pls.yml": "tasks:\n  build:\n    run: 'x'\n"})
         r = p.pls("biuld")
@@ -436,6 +503,13 @@ class BuiltinTest(unittest.TestCase):
         with open(os.path.join(p.dir, "pls.yml"), encoding="utf-8") as f:
             self.assertIn("mine", f.read())
 
+    def test_init_and_release_refuse_arguments(self) -> None:
+        p = self.project({"pls.yml": "tasks: {}\n"})
+        for task in ("init", "release"):
+            r = p.pls(task, "now")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn(f"pls {task}: takes no arguments", r.stderr)
+
     def test_init_below_a_project(self) -> None:
         p = self.project({"pls.yml": "tasks:\n  mine:\n    run: 'PY -c pass'\n"})
         sub = os.path.join(p.dir, "sub")
@@ -498,6 +572,37 @@ class BuiltinTest(unittest.TestCase):
         self.assertNotIn("npm link", r.stderr)
         self.assertNotIn("uv tool", r.stderr)
         self.assertIn("no [project.scripts]", r.stderr)
+
+    def test_install_runs_the_steps_until_one_fails(self) -> None:
+        import io
+        from unittest import mock
+
+        from pls_run.install import INTERRUPTED, install
+        from pls_run.ui import Ui
+
+        p = self.project({"pls.yml": "tasks: {}\n", "package.json": '{"name": "x", "bin": "x.js"}'})
+        config = load(os.path.join(p.dir, "pls.yml"))
+        done = subprocess.CompletedProcess([], 0)
+        failed = subprocess.CompletedProcess([], 7)
+        for results, code, calls in [
+            ([done, done], 0, [["npm", "install"], ["npm", "link"]]),
+            ([failed], 7, [["npm", "install"]]),
+            ([KeyboardInterrupt], INTERRUPTED, [["npm", "install"]]),
+        ]:
+            with (
+                mock.patch("pls_run.install.shutil.which", side_effect=lambda name: name),
+                mock.patch("pls_run.install.subprocess.run", side_effect=results) as run,
+            ):
+                self.assertEqual(install(config, Ui(io.StringIO()), []), code)
+            self.assertEqual([c.args[0] for c in run.call_args_list], calls)
+
+    def test_install_with_broken_project_files(self) -> None:
+        from pls_run.install import plan
+
+        p = self.project({"package.json": "{broken", "pyproject.toml": "[broken"})
+        steps, notes, problems = plan(p.dir)
+        self.assertEqual((steps, problems), ([["npm", "install"]], []))
+        self.assertIn("no [project.scripts]", notes[0])
 
     def test_install_nothing_or_missing_program(self) -> None:
         p = self.project({"pls.yml": "tasks: {}\n"})
@@ -760,6 +865,30 @@ class ConfigTest(unittest.TestCase):
         self.check_error("tasks:\n  a:\n    desc: d\n", "needs run or deps")
         self.check_error("include: [pls.yml]\n", "include cycle")
 
+    def test_more_errors(self) -> None:
+        task = "tasks:\n  a:\n    run: 'x'\n"
+        for text, expected in [
+            ("tasks: [\n", "pls.yml: invalid YAML"),
+            ("- a\n", "expected keys 'include' and 'tasks'"),
+            ("tasks: [a]\n", "'tasks' must be a mapping"),
+            ("include: [gone.yml]\n", "gone.yml: cannot read"),
+            ("tasks:\n  a: 'x'\n", "expected keys like desc, run, deps"),
+            ("tasks:\n  a:\n", "needs run or deps"),
+            (task + "    shell: 1\n", "shell must be true or false"),
+            (task + "    outputs: [o]\n", "outputs needs sources"),
+            (task + "    sources: [1]\n", "expected a list of text"),
+            (task + "    report: [a]\n", "report must be a mapping"),
+            (task + "    report:\n      1: { match: 'x' }\n", "report name 1 is not text"),
+        ]:
+            with self.subTest(text):
+                self.check_error(text, expected)
+
+    def test_empty_values_are_fine(self) -> None:
+        for text in ("", "tasks:\n", "tasks:\n  a:\n    run: 'x'\n    report:\n"):
+            p = Project(text)
+            self.addCleanup(p.close)
+            load(os.path.join(p.dir, "pls.yml"))
+
     def test_report_errors(self) -> None:
         def report(entries: str, extra: str = "") -> str:
             return f"tasks:\n  a:\n    run: 'x'\n{extra}    report:\n{entries}"
@@ -772,6 +901,16 @@ class ConfigTest(unittest.TestCase):
         self.check_error(report("      t: { match: 'x', min: 5, max: 1 }\n"), "min is greater")
         self.check_error(
             report("      t: { match: 'x', tolerance: 1 }\n"), "tolerance needs equals"
+        )
+        self.check_error(report("      t: { match: 'x', equals: [1] }\n"), "text or a number")
+        self.check_error(
+            report("      t: { match: 'x', equals: 1, tolerance: -1 }\n"), "not be negative"
+        )
+        self.check_error(report("      t: { match: 'x', optional: 1 }\n"), "true or false")
+        self.check_error(
+            "tasks:\n  a:\n    deps: [b]\n    report:\n      t: { match: 'x' }\n"
+            "  b:\n    run: 'x'\n",
+            "report needs run",
         )
         self.check_error(
             report("      t: { match: 'x', take: all, optional: true }\n"), "no effect"
@@ -820,6 +959,55 @@ class TaskCacheTest(unittest.TestCase):
         fresh = Cache(p.dir)
         self.assertFalse(fresh.up_to_date(x, "fp-x"))
         self.assertTrue(fresh.up_to_date(y, "fp-y"))
+
+
+class FailedWriteTest(unittest.TestCase):
+    """The .pls/ folder cannot be written (read-only, disk full)."""
+
+    def setUp(self) -> None:
+        self.p = Project("tasks:\n  a:\n    run: 'x'\n")
+        self.addCleanup(self.p.close)
+
+    def test_old_file_survives_and_no_temp_file_stays(self) -> None:
+        from unittest import mock
+
+        from pls_run.state import read_json, write_json
+
+        write_json(self.p.dir, "x.json", {"old": 1})
+        with (
+            mock.patch("pls_run.state.os.replace", side_effect=PermissionError),
+            self.assertRaises(PermissionError),
+        ):
+            write_json(self.p.dir, "x.json", {"new": 2})
+        self.assertEqual(read_json(self.p.dir, "x.json"), {"old": 1})
+        self.assertEqual(
+            sorted(os.listdir(os.path.join(self.p.dir, ".pls"))), [".gitignore", "x.json"]
+        )
+
+    def test_only_a_speed_up_is_lost(self) -> None:
+        from unittest import mock
+
+        from pls_run import timings
+
+        with mock.patch("pls_run.state.os.replace", side_effect=PermissionError):
+            self.assertIn("a", load(os.path.join(self.p.dir, "pls.yml")).tasks)
+            timings.record(self.p.dir, "a", 1.0)
+
+    def test_forgetting_a_failed_task_must_not_fail_silently(self) -> None:
+        # Else the old entry survives and the failed task counts as up to date.
+        from unittest import mock
+
+        from pls_run.cache import Cache
+        from pls_run.config import Task
+
+        cache, task = Cache(self.p.dir), Task("a", "pls.yml")
+        cache.forget(task)  # never remembered: nothing to do
+        cache.remember(task, "fp")
+        with (
+            mock.patch("pls_run.state.os.replace", side_effect=PermissionError),
+            self.assertRaises(PermissionError),
+        ):
+            cache.forget(task)
 
 
 class ReportTest(unittest.TestCase):
@@ -949,6 +1137,23 @@ class ReportTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("measurement 49", r.stdout)  # shown as it happens
             self.assertIn("pressure     1013\n", r.stderr)
+
+    def test_expectations_say_what_was_missed(self) -> None:
+        from pls_run.report import evaluate
+
+        for spec, value, expected in [
+            ({"equals": "ok"}, "ok", None),
+            ({"equals": "ok"}, "bad", "ok"),
+            ({"equals": 5}, "5.0", None),
+            ({"equals": 5}, "6", "5"),
+            ({"min": 3}, "2", "at least 3"),
+            ({"max": 3}, "4", "at most 3"),
+            ({"min": 1, "max": 3}, "4", "1…3"),
+            ({"min": 1}, "many", "at least 1"),  # not a number
+        ]:
+            with self.subTest(spec=spec, value=value):
+                (row,) = evaluate({"v": {"match": "v=(.*)", **spec}}, f"v={value}", True, "x")
+                self.assertEqual((row["ok"], row["expected"]), (expected is None, expected))
 
     def test_invalid_pattern_found_when_run(self) -> None:
         p = self.project("measure:\n  run: 'PY fake.py good'\n  report:\n    t: { match: '(x' }\n")
