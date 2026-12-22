@@ -19,6 +19,11 @@ sys.path.insert(0, SRC)
 from pls_run import commands  # noqa: E402
 from pls_run.config import ConfigError, load  # noqa: E402
 
+# These switch colors on. Tests that want colors set them themselves, all others
+# must see the same output in GitHub Actions as on our machines.
+for name in ("FORCE_COLOR", "GITHUB_ACTIONS"):
+    os.environ.pop(name, None)
+
 # Date and time at the end of every summary line.
 TIMESTAMP = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
 

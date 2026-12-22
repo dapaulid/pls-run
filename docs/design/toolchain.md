@@ -1,6 +1,6 @@
 # Python toolchain: format, lint, typecheck, test, coverage, CI
 
-Status: planned 22.12.2026 (Dani and Claude), step 1 built, the rest open. pls-run is the pilot for all our Python projects.
+Status: planned 22.12.2026 (Dani and Claude), step 1 built, step 2 written (`.github/workflows/check.yml`) but not run on GitHub yet, the rest open. pls-run is the pilot for all our Python projects.
 
 ## Why
 
@@ -76,7 +76,10 @@ tasks:
 * **Coverage breaks the 4 tests in `ConfigCacheTest`** that check that `typing` and `inspect` are not imported at startup: coverage itself imports them in the child process. Fix, tried in the copy: `list_tasks()` removes `COVERAGE_PROCESS_CONFIG` and `COVERAGE_PROCESS_START` from the environment of its child, so that this process is not measured. All tests pass then, coverage stays at 89 %.
 * **Annotations must not import `typing` at startup** (see `CLAUDE.md`). All files have `from __future__ import annotations`, so names used only in annotations can be imported in an `if TYPE_CHECKING:` block, with `TYPE_CHECKING = False` defined in the module instead of imported. Tried with ty 1.5.0: it resolves these types.
 * **ty calls Windows `win32`.** It accepts `windows` without complaint, but then checks differently.
-* **In CI, pls cannot replace itself while it runs** (Windows): sync first, then start it with `uv run --locked python -m pls_run check`.
+* **In CI, pls cannot replace itself while it runs** (Windows): start it as `python -m pls_run`, not as `pls`.
+* **pls switches colors on in GitHub Actions** (`GITHUB_ACTIONS`). The tests remove that variable (and `FORCE_COLOR`), so that they see the same output everywhere.
+* **Tests need git 2.28 or newer** (`git init -b`). With git 2.25 (Ubuntu 20.04) the four `ReleaseTest` tests that create a repo fail.
+* **Found by running on Linux** (WSL, 22.12.2026): `pls clean-all` relied on git not listing `.pls/`, which is only true on Windows. Fixed.
 
 ## Steps
 

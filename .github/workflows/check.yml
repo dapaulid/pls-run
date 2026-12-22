@@ -1,0 +1,33 @@
+# Checks every push to main: pls check on Windows and Linux, with the oldest
+# Python we support and the newest. Nothing is published here.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false # see all combinations, not only the first failure
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.15"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      UV_LOCKED: "1" # fail if uv.lock does not match pyproject.toml
+    steps:
+      - uses: actions/checkout@v7
+      # Full version: setup-uv has no moving tag like v10.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0"
+      # pls from this checkout, not an installed one: it checks itself.
+      - run: uv run python -m pls_run -v check
