@@ -167,9 +167,11 @@ def _prepare(config: Config, ui: Ui) -> Section:
         raise ReleaseError(f"git fetch {REMOTE} failed")
     head = _git_out(config, "rev-parse", "HEAD")
     remote_main = _git_out(config, "rev-parse", f"{REMOTE}/{MAIN}", allow_fail=True)
-    if remote_main and head != remote_main:
-        if _git(config, "merge-base", "--is-ancestor", remote_main, head).returncode != 0:
-            raise ReleaseError(f"{REMOTE}/{MAIN} has commits you don't have; pull first")
+    if (
+        remote_main
+        and _git(config, "merge-base", "--is-ancestor", remote_main, head).returncode != 0
+    ):
+        raise ReleaseError(f"{REMOTE}/{MAIN} has commits you don't have; pull first")
     passed(f"up to date with {REMOTE}")
     if _git(config, "rev-parse", "-q", "--verify", f"refs/tags/{section.tag}").returncode == 0:
         raise ReleaseError(
@@ -210,6 +212,7 @@ def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", *args],
         cwd=config.root,
+        check=False,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -227,4 +230,4 @@ def _git_out(config: Config, *args: str, allow_fail=False) -> str:
 
 
 def _git_live(config: Config, *args: str) -> int:
-    return subprocess.run(["git", *args], cwd=config.root).returncode
+    return subprocess.run(["git", *args], cwd=config.root, check=False).returncode

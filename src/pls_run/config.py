@@ -206,7 +206,7 @@ def _read_yaml(path: str, shown: str):
     loader = _yaml_loader()
     try:
         with open(path, encoding="utf-8") as f:
-            return yaml.load(f, Loader=loader)  # noqa: S506 (safe loader)
+            return yaml.load(f, Loader=loader)  # a safe loader, see _yaml_loader
     except OSError as e:
         raise ConfigError(f"{shown}: cannot read: {e.strerror}") from None
     except ConfigError as e:

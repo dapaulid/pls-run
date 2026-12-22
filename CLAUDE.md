@@ -7,8 +7,8 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 ## Commands
 
 ```bash
-pls check                                     # all tests (pls runs on itself, see pls.yml)
-pls format                                    # format the code (ruff); goes into the same commit as the change
+pls check                                     # lint and all tests (pls runs on itself, see pls.yml)
+pls format                                    # format and apply safe lint fixes (ruff); goes into the same commit as the change
 uv run pytest -n 4                            # the same without pls (about 7 s); uv creates .venv from uv.lock
 uv run pytest -k report                       # only tests whose name contains "report"
 PYTHONPATH=src python -m pls_run [args]       # run from source without installing

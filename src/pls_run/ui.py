@@ -55,7 +55,7 @@ def _enable_windows_ansi(stream) -> bool:
         return bool(
             kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING)
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 (whatever goes wrong here must not stop pls)
         return False
 
 
@@ -212,7 +212,7 @@ def interactive() -> bool:
         mode = ctypes.c_uint32()
         handle = msvcrt.get_osfhandle(sys.stdin.fileno())
         return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
-    except Exception:
+    except Exception:  # noqa: BLE001 (whatever goes wrong here must not stop pls)
         return False
 
 
@@ -235,5 +235,5 @@ def duration(seconds: float) -> str:
         return f"{seconds * 1000:.0f} ms"
     if seconds < 60:
         return f"{seconds:.1f} s"
-    minutes, rest = divmod(int(round(seconds)), 60)
+    minutes, rest = divmod(round(seconds), 60)
     return f"{minutes}:{rest:02d} min"

@@ -264,6 +264,7 @@ def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             ["git", *args],
             cwd=config.root,
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",

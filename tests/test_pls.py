@@ -12,12 +12,13 @@ import tempfile
 import textwrap
 import time
 import unittest
+from typing import ClassVar
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 sys.path.insert(0, SRC)
 
-from pls_run import commands  # noqa: E402
-from pls_run.config import ConfigError, load  # noqa: E402
+from pls_run import commands
+from pls_run.config import ConfigError, load
 
 # These switch colors on. Tests that want colors set them themselves, all others
 # must see the same output in GitHub Actions as on our machines.
@@ -32,7 +33,10 @@ PY = '"' + sys.executable.replace("\\", "/") + '"'
 
 
 class Project:
-    def __init__(self, files: dict[str, str]):
+    def __init__(self, files: str | dict[str, str]):
+        """`files` by name, or just the text of pls.yml."""
+        if isinstance(files, str):
+            files = {"pls.yml": files}
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
         for name, text in files.items():
@@ -50,6 +54,7 @@ class Project:
             [sys.executable, "-m", "pls_run", *args],
             cwd=self.dir,
             env=env,
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -74,49 +79,39 @@ class SplitTest(unittest.TestCase):
 
 
 class PlsTest(unittest.TestCase):
-    def project(self, files: dict[str, str]) -> Project:
+    def project(self, files: str | dict[str, str]) -> Project:
         p = Project(files)
         self.addCleanup(p.close)
         return p
 
     def test_list(self):
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               build:
                 desc: builds it
                 run: 'PY -c pass'
-            """
-            }
-        )
+            """)
         r = p.pls()
         self.assertEqual(r.returncode, 0)
         self.assertRegex(r.stdout, r"build +builds it")
 
     def test_success_is_quiet_and_args_pass_through(self):
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               echo:
                 run: 'PY -c "import sys; print(sys.argv[1:])"'
-            """
-            }
-        )
+            """)
         r = p.pls("echo", "--map", "7")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("--map", r.stdout)  # buffered, not shown
-        self.assertRegex(r.stderr, r"✓ echo succeeded \(took \S+ m?s, ended %s\)" % TIMESTAMP)
+        self.assertRegex(r.stderr, rf"✓ echo succeeded \(took \S+ m?s, ended {TIMESTAMP}\)")
         with open(os.path.join(p.dir, ".pls", "logs", "echo.log"), encoding="utf-8") as f:
             self.assertIn("['--map', '7']", f.read())
         r = p.pls("-v", "echo", "-v")  # -v after the task belongs to the task
         self.assertIn("['-v']", r.stdout)
 
     def test_failure_shows_tail_and_exit_code(self):
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               bad:
                 run: |
@@ -124,48 +119,38 @@ class PlsTest(unittest.TestCase):
                   # a comment line
                   PY -c "import sys; [print('line', i) for i in range(80)]; sys.exit(3)"
                   PY -c "print('never')"
-            """
-            }
-        )
+            """)
         r = p.pls("bad")
         self.assertEqual(r.returncode, 3)
         self.assertIn("line 79", r.stdout)
         self.assertNotIn("line 29\n", r.stdout)  # only the last 50 lines
         self.assertNotIn("step one", r.stdout)  # only the failing command
         self.assertIn("last 50 of 80 lines", r.stderr)
-        self.assertRegex(r.stderr, r"✗ bad FAILED \(after \S+ m?s, ended %s\)" % TIMESTAMP)
+        self.assertRegex(r.stderr, rf"✗ bad FAILED \(after \S+ m?s, ended {TIMESTAMP}\)")
         with open(os.path.join(p.dir, ".pls", "logs", "bad.log"), encoding="utf-8") as f:
             log = f.read()
         self.assertIn("step one", log)
         self.assertNotIn("never", log)
 
     def test_live_output(self):
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               show:
                 output: live
                 run: 'PY -c "print(42)"'
-            """
-            }
-        )
+            """)
         r = p.pls("show")
         self.assertEqual(r.stdout.strip(), "42")
 
     def test_stream_without_terminal_is_live(self):
         # Piped (as here): no status line, and no FORCE_COLOR forced on the
         # command, so no color codes end up in a file or pipe.
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               show:
                 output: stream
                 run: 'PY -c "import os; print(42, os.environ.get(''FORCE_COLOR''))"'
-            """
-            }
-        )
+            """)
         r = p.pls("show")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), "42 None")
@@ -174,16 +159,12 @@ class PlsTest(unittest.TestCase):
     def test_stream_on_a_terminal(self):
         import pty
 
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               show:
                 output: stream
                 run: 'PY -c "import os; print(''colors'', os.environ.get(''FORCE_COLOR'')); print(''äö'', end='''')"'
-            """
-            }
-        )
+            """)
         env = dict(os.environ, PYTHONPATH=SRC)
         env.pop("FORCE_COLOR", None)
         env.pop("NO_COLOR", None)
@@ -214,9 +195,7 @@ class PlsTest(unittest.TestCase):
         self.assertRegex(text, r"äö\r?\n.*show succeeded")
 
     def test_deps_run_once_in_order(self):
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               a:
                 run: |
@@ -227,9 +206,7 @@ class PlsTest(unittest.TestCase):
                   PY -c "open('order.txt', 'a').write('b')"
               all:
                 deps: [a, b]
-            """
-            }
-        )
+            """)
         r = p.pls("all")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(p.dir, "order.txt")) as f:
@@ -277,7 +254,7 @@ class PlsTest(unittest.TestCase):
             }
         )
         self.assertIn("succeeded", p.pls("build").stderr)
-        self.assertRegex(p.pls("build").stderr, r"✓ build is up to date \(checked %s\)" % TIMESTAMP)
+        self.assertRegex(p.pls("build").stderr, rf"✓ build is up to date \(checked {TIMESTAMP}\)")
         self.assertIn("succeeded", p.pls("-f", "build").stderr)
         os.remove(os.path.join(p.dir, "out.txt"))  # missing output: rebuild
         self.assertIn("succeeded", p.pls("build").stderr)
@@ -288,16 +265,12 @@ class PlsTest(unittest.TestCase):
 
     def test_command_not_found_when_live(self):
         # The message went only to the log, and live output shows no log.
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               a:
                 output: live
                 run: 'no-such-program-xyz'
-            """
-            }
-        )
+            """)
         r = p.pls("a")
         self.assertEqual(r.returncode, 127)
         self.assertIn("command not found: no-such-program-xyz", r.stderr)
@@ -316,7 +289,7 @@ class PlsTest(unittest.TestCase):
 
 
 class BuiltinTest(unittest.TestCase):
-    def project(self, files: dict[str, str]) -> Project:
+    def project(self, files: str | dict[str, str]) -> Project:
         p = Project(files)
         self.addCleanup(p.close)
         return p
@@ -331,18 +304,14 @@ class BuiltinTest(unittest.TestCase):
         self.assertIn("nothing to clean", p.pls("clean").stderr)
 
     def test_listed_last_and_overridable(self):
-        p = self.project(
-            {
-                "pls.yml": """
+        p = self.project("""
             tasks:
               clean:
                 desc: my own clean
                 run: 'PY -c pass'
               zebra:
                 run: 'PY -c pass'
-            """
-            }
-        )
+            """)
         out = p.pls().stdout
         self.assertRegex(out, r"clean +my own clean\n")
         self.assertLess(out.index("zebra"), out.index("clean-all"))
@@ -427,6 +396,7 @@ class BuiltinTest(unittest.TestCase):
             [sys.executable, "-m", "pls_run", "init"],
             cwd=sub,
             env=env,
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -618,6 +588,7 @@ class ReleaseTest(unittest.TestCase):
             [sys.executable, "-m", "pls_run", "release"],
             cwd=self.work,
             env=env,
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -637,7 +608,7 @@ class VersionTest(unittest.TestCase):
 
         root = os.path.dirname(SRC)
         with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
-            top = re.search(r"^## +(\S+)", f.read(), re.M).group(1)
+            top = re.search(r"^## +(\S+)", f.read(), re.MULTILINE).group(1)
         self.assertIn(top, ("Unreleased", __version__))
 
 
@@ -865,17 +836,13 @@ class TimingsTest(unittest.TestCase):
     def test_successful_runs_are_kept_per_arguments(self):
         from pls_run.timings import estimate
 
-        p = Project(
-            {
-                "pls.yml": """\
+        p = Project("""\
             tasks:
               ok:
                 run: 'PY -c pass'
               bad:
                 run: 'PY -c "raise SystemExit(1)"'
-            """
-            }
-        )
+            """)
         self.addCleanup(p.close)
         self.assertIsNone(estimate(p.dir, "ok"))
         p.pls("ok")
@@ -1038,7 +1005,7 @@ class TimingsTest(unittest.TestCase):
 class ConfigCacheTest(unittest.TestCase):
     """The parsed pls.yml is kept in .pls/config.json (see config._ParseCache)."""
 
-    FILES = {
+    FILES: ClassVar = {
         # zeta before alpha: the cache must keep the order, not sort it
         "pls.yml": """
             include: [shared/common.yml]
@@ -1080,6 +1047,7 @@ class ConfigCacheTest(unittest.TestCase):
             [sys.executable, "-c", code],
             cwd=self.p.dir,
             env=env,
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",

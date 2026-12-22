@@ -36,3 +36,6 @@ cache_dir = "build/.cache/pytest"
 [tool.ruff]
 line-length = 100
 cache-dir = "build/.cache/ruff"
+
+[tool.ruff.lint]
+extend-select = ["I"]  # import order, on top of the default rules

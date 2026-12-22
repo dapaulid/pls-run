@@ -61,7 +61,7 @@ def install(config: Config, ui: Ui, args: list[str]) -> int:
             return 127
         try:
             # Live, with the console's stdin: installs take a while and may ask.
-            code = subprocess.run([exe, *argv[1:]], cwd=config.root).returncode
+            code = subprocess.run([exe, *argv[1:]], cwd=config.root, check=False).returncode
         except KeyboardInterrupt:
             return INTERRUPTED
         if code != 0:

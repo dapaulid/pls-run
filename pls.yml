@@ -1,7 +1,15 @@
 tasks:
   format:
-    desc: format the code
-    run: 'uv run ruff format .'
+    desc: format the code and apply safe lint fixes
+    run: |
+      uv run ruff check --fix .
+      uv run ruff format .
+
+  lint:
+    desc: format and lint rules, changes nothing
+    run: |
+      uv run ruff format --check .
+      uv run ruff check .
 
   test:
     desc: all tests, in parallel (about 7 s)
@@ -10,5 +18,5 @@ tasks:
     sources: [src/**, tests/**, pyproject.toml, uv.lock, CHANGELOG.md]
 
   check:
-    desc: everything that must pass before a release
-    deps: [test]
+    desc: everything that must pass before a commit or release
+    deps: [lint, test]
