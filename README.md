@@ -29,9 +29,9 @@ src/version.ts(20,14): error TS2322: Type 'string' is not assignable to type 'nu
 
 ## Compared to other task runners
 
-As of 22.12.2026, from the official docs of just (1.60), Task (3.55) and mise (2026.x). `make` and `npm run` from experience, not looked up. Tools change: check the date before relying on it.
+As of 22.12.2026, from the official docs of just, Task and mise; `make` and `npm run` from experience, not looked up. Tools change: check the date before relying on it.
 
-| | pls | just | Task | mise | make | npm run |
+| | pls<br>main | [just](https://just.systems/man/en/)<br>1.60 | [Task](https://taskfile.dev)<br>3.55 | [mise](https://mise.jdx.dev/tasks/)<br>2026.x | [make](https://www.gnu.org/software/make/) | [npm run](https://docs.npmjs.com/cli/commands/npm-run-script) |
 |---|---|---|---|---|---|---|
 | Skip unchanged (sources/outputs) | ✓ | – ¹ | ✓ | ✓ | ✓ | – |
 | Output only on failure | ✓ | – | ✓ | ✓ | – | – |
@@ -49,9 +49,13 @@ As of 22.12.2026, from the official docs of just (1.60), Task (3.55) and mise (2
 | `.env` files | – | ✓ | ✓ | ✓ | – | – |
 | Single binary, no runtime | – (Python) | ✓ | ✓ | ✓ | ✓ | – (Node) |
 
-Empty: not found in the docs we read. ¹ just 1.54 has an unstable `[cache]`, for script recipes only. ² just 1.58 can timestamp each command, no total. ³ just needs `sh` (Git for Windows) or `set shell := ["powershell.exe", "-c"]`. ⁴ just has its own syntax, so no YAML traps.
+Empty: not found in the docs we read.\
+¹ just 1.54 has an unstable `[cache]`, for script recipes only.\
+² just 1.58 can timestamp each command, no total.\
+³ just needs `sh` (Git for Windows) or `set shell := ["powershell.exe", "-c"]`.\
+⁴ just has its own syntax, so no YAML traps.
 
-Why we wrote pls anyway: `docs/decisions.md`, "Why our own tool".
+Why we wrote pls anyway: [Why our own tool](docs/decisions.md#why-our-own-tool).
 
 ## Install
 
