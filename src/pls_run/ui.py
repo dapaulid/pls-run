@@ -16,6 +16,16 @@ if TYPE_CHECKING:
 GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
 BAR_WIDTH = 20
 
+# The cursor waits at the start of the status line, not at its end. When the
+# terminal gets narrower, it wraps the line onto several rows, but the cursor
+# stays at its start, and erasing from there to the end of the screen gets them
+# all. No arithmetic with the width: while the user drags the window edge, the
+# width we read is already out of date (docs/decisions.md).
+ERASE_STATUS = "\r\033[J"
+# For the same reason a status line that is too long after all must be cut by
+# the terminal, not continued on a second row.
+NO_WRAP, WRAP = "\033[?7l", "\033[?7h"
+
 
 def clip(text: str, width: int) -> str:
     """Cut to `width` visible characters. Color codes (ESC [ ... m) take no
@@ -158,12 +168,12 @@ class Ui:
             if not self._line_start:
                 return
             width = shutil.get_terminal_size((80, 20)).columns - 1
-            self._write("\r\033[K" + clip(text, width))
+            self._write(ERASE_STATUS + NO_WRAP + clip(text, width) + WRAP + "\r")
             self._status_shown = True
 
     def clear_status(self) -> None:
         if self._status_shown:
-            self._write("\r\033[K")
+            self._write(ERASE_STATUS)
             self._status_shown = False
 
     def echo(self, text: str) -> None:

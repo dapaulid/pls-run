@@ -34,6 +34,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-v"  # name every test, for pls -v test and the log
 cache_dir = "build/.cache/pytest"
 
 [tool.coverage.run]

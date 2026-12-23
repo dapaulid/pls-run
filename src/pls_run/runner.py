@@ -21,6 +21,10 @@ if TYPE_CHECKING:
     from typing import BinaryIO
 
 TAIL_LINES = 50  # lines of output shown when a command fails
+# A task known to be shorter gets no status line: it would only flicker (Dani,
+# 23.12.2026). Without an earlier run, or when it takes longer than usual, the
+# line appears after this time.
+SHORT_TASK_S = 1.0
 INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
 
 
@@ -335,6 +339,8 @@ class Runner:
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
         try:
+            if expected is None or expected < SHORT_TASK_S:
+                reader.join(max(0.0, start + SHORT_TASK_S - time.perf_counter()))
             while reader.is_alive():
                 ui = self.ui
                 progress = ui.progress(time.perf_counter() - start, expected)

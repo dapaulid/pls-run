@@ -28,7 +28,7 @@ tasks:
     run: 'uv run pytest -n 4 --cov'
     sources: [src/**, tests/**, pyproject.toml, uv.lock, CHANGELOG.md]
     report:
-      coverage %: { match: '^TOTAL.* (\S+)%' }
+      coverage: { match: '^TOTAL.* (\S+)%', unit: '%' }
 
   check:
     desc: everything that must pass before a commit or release

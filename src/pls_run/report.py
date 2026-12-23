@@ -10,7 +10,8 @@ again when the task is up to date:
 
 `value` is text, None (not found) or, for `take: all`, a list of text; for
 `all` and `count`, `count` holds the number of matches. `ok` is None when
-there was nothing to judge, `expected` is shown after a missed value.
+there was nothing to judge, `expected` is shown after a missed value. `unit` is
+there only if the task sets one; it is for display and never compared.
 """
 
 from __future__ import annotations
@@ -67,6 +68,8 @@ def evaluate(report: dict, text: str, judge_missing: bool, where: str) -> list[d
         row: dict = {"name": name, "ok": None, "expected": None}
         if spec.get("optional"):
             row["optional"] = True
+        if "unit" in spec:
+            row["unit"] = spec["unit"].strip()
         if take in ("all", "count"):
             hits = found[name]
             row["count"] = len(hits)
@@ -185,9 +188,9 @@ def render(
             else:
                 value = text
             if r["expected"]:
-                value += (
-                    " " * (vw - len(text)) + "  " + ui.paint(f"(expected {r['expected']})", DIM)
-                )
+                # "a value" for a missing one: no unit behind that
+                expected = r["expected"] if r["value"] is None else _with_unit(r["expected"], r)
+                value += " " * (vw - len(text)) + "  " + ui.paint(f"(expected {expected})", DIM)
             out.append(f"{prefix}{r['name'].ljust(nw)}  {value}")
             if isinstance(r["value"], list):
                 pad = " " * ((tw + 2) if several else 0) + "  "
@@ -208,7 +211,15 @@ def _shown(r: dict, dash: str) -> str:
         # Red N/A: something is not as expected (Dani). A dim dash for a
         # value that may be missing.
         return dash if r.get("optional") else "N/A"
-    return r["value"]
+    return _with_unit(r["value"], r)
+
+
+def _with_unit(text: str, r: dict) -> str:
+    """`4.2 s`, but `96%` as in the progress bar."""
+    unit = r.get("unit")
+    if not unit:
+        return text
+    return text + unit if unit == "%" else f"{text} {unit}"
 
 
 def _chars(ui: Ui) -> tuple[str, str, str]:

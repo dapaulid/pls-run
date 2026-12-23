@@ -33,6 +33,7 @@ Every entry is a mapping, even with only `match` (Dani): this way it can grow wi
 | `tolerance` | with `equals`: allowed numeric difference | 0 |
 | `min`, `max` | numeric bounds, inclusive; with `all` and `count` they apply to the number of matches (`max: 0` = must not appear) | none |
 | `optional` | a missing value is no failure | `false` |
+| `unit` | shown after the value and after a missed expectation, never compared; not with `all` (it shows a list) | none |
 
 Why these choices:
 
@@ -41,6 +42,7 @@ Why these choices:
 * **Comparison**: if both sides read as numbers, as numbers (`20` equals `20.0`), otherwise as text.
 * **`${name}`** as known from shells and Docker Compose. Without the `$`, `equals: setpoint` would be ambiguous (text or reference?). A reference to an unknown name is a config error.
 * **`take: last`** by default: final results usually come at the end.
+* **`unit`** (Dani, 23.12.2026): `coverage %  96` looked odd, `coverage  96%` reads naturally. With a space (`4.2 s`), except `%`, as in the progress bar.
 * **`max: 0`** covers "fail as soon as this appears" (say a tool that prints `ERROR` but still exits with 0); no separate key needed.
 
 ## Rules

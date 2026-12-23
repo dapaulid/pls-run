@@ -161,6 +161,7 @@ errors       2     (expected at most 0)
 | `tolerance` | with `equals`: allowed difference | 0 |
 | `min`, `max` | bounds, inclusive; with `all` and `count` for the number of matches (`max: 0`: must not appear) | none |
 | `optional` | a value that is not found is no failure (shown as `—`) | `false` |
+| `unit` | shown after the value: `unit: s` gives `4.2 s`, `unit: '%'` gives `96%`; not with `take: all` | none |
 
 * A missed expectation fails the task, even when the command succeeded; then the report says why, and no output tail is shown. A value that is not found counts as missed (red `N/A`), unless it is `optional` or the command itself failed (it may have stopped before printing it).
 * If both sides look like numbers they are compared as numbers (`20` equals `20.0`), otherwise as text.

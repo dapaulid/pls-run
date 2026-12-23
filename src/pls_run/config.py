@@ -27,7 +27,7 @@ FILENAME = "pls.yml"
 TOP_KEYS = {"include", "tasks"}
 TASK_KEYS = {"desc", "run", "deps", "output", "shell", "sources", "outputs", "report"}
 OUTPUT_MODES = ("on-error", "live", "stream")
-REPORT_KEYS = {"match", "take", "equals", "tolerance", "min", "max", "optional"}
+REPORT_KEYS = {"match", "take", "equals", "tolerance", "min", "max", "optional", "unit"}
 TAKES = ("last", "first", "all", "count")
 
 
@@ -330,6 +330,11 @@ def _report(value: object, where: str) -> dict[str, dict]:
             raise ConfigError(f"{at}: optional must be true or false")
         if spec.get("optional") and take in ("all", "count"):
             raise ConfigError(f"{at}: optional has no effect with take: {take} (none found is 0)")
+        if "unit" in spec:
+            if not isinstance(spec["unit"], str) or not spec["unit"].strip():
+                raise ConfigError(f"{at}: unit must be text, got {spec['unit']!r}")
+            if take == "all":
+                raise ConfigError(f"{at}: unit has no effect with take: all (it shows a list)")
         report[name] = spec
     # ${name} must name a single value of the same report.
     for name, spec in report.items():

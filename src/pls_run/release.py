@@ -105,7 +105,8 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
     if _git_live(config, "tag", "-a", section.tag, "-m", message) != 0:
         ui.line(ui.paint(f"pls release: could not create tag {section.tag}", RED))
         return 1
-    ui.status(f"… pushing {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
+    # Not as status line: a question or error of git would land on top of it.
+    ui.line(f"pushing {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
     push = _git_live(
         config,
         "push",
@@ -116,7 +117,6 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
         section.tag,
         f"{MAIN}:refs/heads/{RELEASE_BRANCH}",
     )
-    ui.clear_status()
     if push != 0:
         _git(config, "tag", "-d", section.tag)  # so that a second try starts clean
         ui.line(

@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- New `report` for a task: values pulled out of the output with regular expressions, shown above the last line, with expectations (`equals`, `tolerance`, `min`, `max`) that fail the task when missed
+- New `report` for a task: values pulled out of the output with regular expressions, shown above the last line, with expectations (`equals`, `tolerance`, `min`, `max`) that fail the task when missed, and a `unit`
+- Tasks that usually take less than 1 s no longer show a status line, which only flickered
 - Ctrl+C shows the last lines of the output, as a failure does: they often say what a task that seems to hang was waiting for
+- Fix: resizing the terminal while the progress bar is shown left pieces of it behind
 - Fix: on Linux `pls clean-all` always listed `.pls/` and never said `nothing to remove`
 
 ## 0.4.0 – pls init

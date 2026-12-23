@@ -921,6 +921,8 @@ class ConfigTest(unittest.TestCase):
             report("      t: { match: 'x', equals: 1, tolerance: -1 }\n"), "not be negative"
         )
         self.check_error(report("      t: { match: 'x', optional: 1 }\n"), "true or false")
+        self.check_error(report("      t: { match: 'x', unit: 5 }\n"), "unit must be text")
+        self.check_error(report("      t: { match: 'x', take: all, unit: s }\n"), "no effect")
         self.check_error(
             "tasks:\n  a:\n    deps: [b]\n    report:\n      t: { match: 'x' }\n"
             "  b:\n    run: 'x'\n",
@@ -1169,6 +1171,20 @@ class ReportTest(unittest.TestCase):
                 (row,) = evaluate({"v": {"match": "v=(.*)", **spec}}, f"v={value}", True, "x")
                 self.assertEqual((row["ok"], row["expected"]), (expected is None, expected))
 
+    def test_unit(self) -> None:
+        p = self.project("""
+            measure:
+              run: 'PY fake.py bad'
+              report:
+                temperature: { match: 'Temperature: (\\S+)', unit: '%', max: 20 }
+                setpoint: { match: 'Setpoint: (\\S+)', unit: s }
+                pressure: { match: 'Pressure: (\\S+)', unit: hPa }
+            """)
+        r = p.pls("measure")
+        self.assertIn("temperature  23.1%   (expected at most 20%)\n", r.stderr)
+        self.assertIn("setpoint     20.0 s\n", r.stderr)
+        self.assertIn("pressure     N/A     (expected a value)\n", r.stderr)
+
     def test_invalid_pattern_found_when_run(self) -> None:
         p = self.project("measure:\n  run: 'PY fake.py good'\n  report:\n    t: { match: '(x' }\n")
         r = p.pls("measure")
@@ -1335,8 +1351,58 @@ class TimingsTest(unittest.TestCase):
             ui.echo("last")
             ui.end_echo()  # finishes the half line
         self.assertEqual(
-            screen.getvalue(), "\r\033[KA\r\033[Kone\nhalf done\n\r\033[KC\r\033[Klast\n"
+            screen.getvalue().replace("\033[?7l", "").replace("\033[?7h", ""),
+            "\r\033[JA\r\r\033[Jone\nhalf done\n\r\033[JC\r\r\033[Jlast\n",
         )
+
+    def test_status_line_waits_at_its_start(self) -> None:
+        """So that it can be erased even after the terminal has wrapped it."""
+        import io
+        from unittest import mock
+
+        from pls_run.ui import Ui
+
+        class Tty(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        screen = Tty()
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1", "COLUMNS": "10"}):
+            ui = Ui(screen)
+            ui.status("x" * 40)
+            ui.clear_status()
+            ui.clear_status()  # nothing left to erase
+        # Without automatic wrapping, in case the terminal is narrower by now.
+        self.assertEqual(
+            screen.getvalue(), "\r\033[J\033[?7l" + "x" * 8 + "…\033[?7h\r" + "\r\033[J"
+        )
+
+    def test_no_status_line_for_short_tasks(self) -> None:
+        import contextlib
+        import io
+        from unittest import mock
+
+        from pls_run import runner, timings
+        from pls_run.ui import Ui
+
+        p = Project("tasks:\n  a:\n    run: 'PY -c \"import time; time.sleep(0.3)\"'\n")
+        self.addCleanup(p.close)
+        config = load(os.path.join(p.dir, "pls.yml"))
+        for expected_s, limit_s, shown in [
+            (5, 60, False),
+            (90, 60, True),  # at once
+            (None, 60, False),  # first run
+            (0.01, 0.1, True),  # longer than usual
+        ]:
+            with (
+                self.subTest(expected_s=expected_s, limit_s=limit_s),
+                mock.patch.object(runner, "SHORT_TASK_S", limit_s),
+                mock.patch.object(timings, "estimate", return_value=expected_s),
+                mock.patch.object(Ui, "status") as status,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(runner.Runner(config, Ui(io.StringIO())).run("a", []), 0)
+                self.assertEqual(status.called, shown)
 
     def test_clip_counts_only_visible_characters(self) -> None:
         from pls_run.ui import clip
