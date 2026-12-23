@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 – Reports
 
 - New `report` for a task: values pulled out of the output with regular expressions, shown above the last line, with expectations (`equals`, `tolerance`, `min`, `max`) that fail the task when missed, and a `unit`
 - Tasks that usually take less than 1 s no longer show a status line, which only flickered

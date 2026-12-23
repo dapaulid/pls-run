@@ -1,6 +1,6 @@
 # Report: values from the output, with expectations
 
-Status: built 21.12.2026 (Dani and Claude), not released yet.
+Status: built 21.12.2026 (Dani and Claude), released with 0.5.0.
 
 ## Why
 
