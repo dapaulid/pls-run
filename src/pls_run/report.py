@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from .config import DEFAULT_TAKE, SINGLE_TAKES
 from .ui import BOLD, DIM, RED, Ui
 
 LIST_LIMIT = 20  # entries of a `take: all` list shown, the rest only counted
@@ -35,6 +36,9 @@ class ReportError(Exception):
     on every start)."""
 
 
+# --- Public API ---------------------------------------------------------------
+
+
 def evaluate(report: dict, text: str, judge_missing: bool, where: str) -> list[dict]:
     """The rows for one task. `judge_missing` is False when the command itself
     failed: it may have stopped before printing a value."""
@@ -44,33 +48,33 @@ def evaluate(report: dict, text: str, judge_missing: bool, where: str) -> list[d
     found: dict[str, list[str]] = {}
     for name, spec in report.items():
         try:
-            rx = re.compile(spec["match"])
+            pattern = re.compile(spec["match"])
         except re.error as e:
             raise ReportError(f"{where}: report '{name}': match: {e}") from None
         hits = []
         for line in lines:
-            m = rx.search(line)
-            if m:
-                hits.append(m.group(1) if rx.groups else m.group(0))
+            match = pattern.search(line)
+            if match:
+                hits.append(match.group(1) if pattern.groups else match.group(0))
         found[name] = hits
 
     # Single values first, so that ${name} can refer to any of them.
     values: dict[str, str | None] = {}
     for name, spec in report.items():
         hits = found[name]
-        take = spec.get("take", "last")
-        if take in ("first", "last"):
+        take = spec.get("take", DEFAULT_TAKE)
+        if take in SINGLE_TAKES:
             values[name] = (hits[0] if take == "first" else hits[-1]) if hits else None
 
     rows = []
     for name, spec in report.items():
-        take = spec.get("take", "last")
+        take = spec.get("take", DEFAULT_TAKE)
         row: dict = {"name": name, "ok": None, "expected": None}
         if spec.get("optional"):
             row["optional"] = True
         if "unit" in spec:
             row["unit"] = spec["unit"].strip()
-        if take in ("all", "count"):
+        if take not in SINGLE_TAKES:
             hits = found[name]
             row["count"] = len(hits)
             row["value"] = hits if take == "all" else str(len(hits))
@@ -80,64 +84,6 @@ def evaluate(report: dict, text: str, judge_missing: bool, where: str) -> list[d
         _judge(row, spec, subject, values, judge_missing)
         rows.append(row)
     return rows
-
-
-def _judge(row: dict, spec: dict, value: str | None, values: dict, judge_missing: bool) -> None:
-    expects = []  # the whole expectation, shown when any part of it is missed
-    ok = True
-    if value is None:
-        if spec.get("optional") or not judge_missing:
-            return
-        row["ok"], row["expected"] = False, "a value"
-        return
-    if "equals" in spec:
-        want = _resolve(spec["equals"], values)
-        tolerance = spec.get("tolerance", 0)
-        expects.append(want if not tolerance else f"{want} ± {_number(tolerance)}")
-        a, b = _float(value), _float(want)
-        if a is not None and b is not None:
-            ok = ok and abs(a - b) <= tolerance
-        else:
-            ok = ok and value == want
-    low, high = spec.get("min"), spec.get("max")
-    if low is not None or high is not None:
-        if low is not None and high is not None:
-            expects.append(f"{_number(low)}…{_number(high)}")
-        elif low is not None:
-            expects.append(f"at least {_number(low)}")
-        else:
-            expects.append(f"at most {_number(high)}")
-        x = _float(value)
-        ok = ok and x is not None and (low is None or x >= low) and (high is None or x <= high)
-    if expects:
-        row["ok"] = ok
-        if not ok:
-            row["expected"] = ", ".join(expects)
-
-
-def _resolve(want: object, values: dict) -> str:
-    """`${name}` becomes the value found for name; a value that was not found
-    stays visible as `${name}`, so the expectation is missed and says why."""
-    if not isinstance(want, str):
-        return _number(want)
-
-    def sub(m: re.Match[str]) -> str:
-        v = values.get(m.group(1))
-        return m.group(0) if v is None else v
-
-    return _REF.sub(sub, want)
-
-
-def _float(text: str) -> float | None:
-    try:
-        return float(text)
-    except ValueError:
-        return None
-
-
-def _number(x: object) -> str:
-    """900 as 900, 0.5 as 0.5 (YAML gives int or float)."""
-    return f"{x:g}" if isinstance(x, float) else str(x)
 
 
 def failed(rows: list[dict]) -> bool:
@@ -154,9 +100,6 @@ def stored(rows: list[dict]) -> list[dict]:
     return out
 
 
-# --- Display -------------------------------------------------------------------
-
-
 def render(
     ui: Ui, title: str, reports: list[tuple[str, list[dict]]], log_of: Callable[[str], str]
 ) -> list[str]:
@@ -168,10 +111,10 @@ def render(
     log path for "… N more"."""
     rule, dot, dash = _chars(ui)
     several = len(reports) > 1
-    tw = max(len(t) for t, _ in reports) if several else 0
+    task_width = max(len(t) for t, _ in reports) if several else 0
     rows = [r for _, rs in reports for r in rs]
-    nw = max(len(r["name"]) for r in rows)
-    vw = max(len(_shown(r, dash)) for r in rows)
+    name_width = max(len(r["name"]) for r in rows)
+    value_width = max(len(_shown(r, dash)) for r in rows)
 
     line = ui.paint(rule * RULE_WIDTH, DIM)
     out = [line, f"{title} {ui.paint('report', DIM)}", line]
@@ -179,7 +122,9 @@ def render(
         for i, r in enumerate(task_rows):
             prefix = ""
             if several:
-                prefix = (ui.paint(task.ljust(tw), BOLD) if i == 0 else " " * tw) + "  "
+                prefix = (
+                    ui.paint(task.ljust(task_width), BOLD) if i == 0 else " " * task_width
+                ) + "  "
             text = _shown(r, dash)
             if r["ok"] is False or text == "N/A":
                 value = ui.paint(text, RED)
@@ -190,10 +135,12 @@ def render(
             if r["expected"]:
                 # "a value" for a missing one: no unit behind that
                 expected = r["expected"] if r["value"] is None else _with_unit(r["expected"], r)
-                value += " " * (vw - len(text)) + "  " + ui.paint(f"(expected {expected})", DIM)
-            out.append(f"{prefix}{r['name'].ljust(nw)}  {value}")
+                value += (
+                    " " * (value_width - len(text)) + "  " + ui.paint(f"(expected {expected})", DIM)
+                )
+            out.append(f"{prefix}{r['name'].ljust(name_width)}  {value}")
             if isinstance(r["value"], list):
-                pad = " " * ((tw + 2) if several else 0) + "  "
+                pad = " " * ((task_width + 2) if several else 0) + "  "
                 for entry in r["value"][:LIST_LIMIT]:
                     out.append(f"{pad}{ui.paint(dot, DIM)} {entry}")
                 more = r["count"] - min(len(r["value"]), LIST_LIMIT)
@@ -201,6 +148,72 @@ def render(
                     out.append(pad + ui.paint(f"… {more} more, see {log_of(task)}", DIM))
     out.append(line)
     return out
+
+
+# --- Internals ----------------------------------------------------------------
+
+
+def _judge(row: dict, spec: dict, value: str | None, values: dict, judge_missing: bool) -> None:
+    expects = []  # the whole expectation, shown when any part of it is missed
+    ok = True
+    if value is None:
+        if spec.get("optional") or not judge_missing:
+            return
+        row["ok"], row["expected"] = False, "a value"
+        return
+    if "equals" in spec:
+        want = _resolve(spec["equals"], values)
+        tolerance = spec.get("tolerance", 0)
+        expects.append(want if not tolerance else f"{want} ± {_number(tolerance)}")
+        found_number, wanted_number = _float(value), _float(want)
+        if found_number is not None and wanted_number is not None:
+            ok = ok and abs(found_number - wanted_number) <= tolerance
+        else:
+            ok = ok and value == want
+    low, high = spec.get("min"), spec.get("max")
+    if low is not None or high is not None:
+        if low is not None and high is not None:
+            expects.append(f"{_number(low)}…{_number(high)}")
+        elif low is not None:
+            expects.append(f"at least {_number(low)}")
+        else:
+            expects.append(f"at most {_number(high)}")
+        number = _float(value)
+        ok = (
+            ok
+            and number is not None
+            and (low is None or number >= low)
+            and (high is None or number <= high)
+        )
+    if expects:
+        row["ok"] = ok
+        if not ok:
+            row["expected"] = ", ".join(expects)
+
+
+def _resolve(want: object, values: dict) -> str:
+    """`${name}` becomes the value found for name; a value that was not found
+    stays visible as `${name}`, so the expectation is missed and says why."""
+    if not isinstance(want, str):
+        return _number(want)
+
+    def sub(match: re.Match[str]) -> str:
+        value = values.get(match.group(1))
+        return match.group(0) if value is None else value
+
+    return _REF.sub(sub, want)
+
+
+def _float(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _number(x: object) -> str:
+    """900 as 900, 0.5 as 0.5 (YAML gives int or float)."""
+    return f"{x:g}" if isinstance(x, float) else str(x)
 
 
 def _shown(r: dict, dash: str) -> str:

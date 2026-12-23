@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import os
 
-from .config import FILENAME, ConfigError, load
+from .config import FILENAME, LIVE, ConfigError, load
 from .ui import DIM, GREEN, Ui
 
 HEADER = """\
@@ -92,7 +92,7 @@ def detect(root: str) -> list[dict]:
             name="hello",
             desc="an example: replace it with your own tasks",
             run="echo hello from pls",
-            output="live",
+            output=LIVE,
             shell=True,
         )
     return tasks

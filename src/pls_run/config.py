@@ -26,9 +26,22 @@ FILENAME = "pls.yml"
 
 TOP_KEYS = {"include", "tasks"}
 TASK_KEYS = {"desc", "run", "deps", "output", "shell", "sources", "outputs", "report"}
-OUTPUT_MODES = ("on-error", "live", "stream")
+# What a task shows: its output only on failure, everything on the real
+# terminal, or everything as it happens with the progress bar below.
+ON_ERROR, LIVE, STREAM = "on-error", "live", "stream"
+OUTPUT_MODES = (ON_ERROR, LIVE, STREAM)
 REPORT_KEYS = {"match", "take", "equals", "tolerance", "min", "max", "optional", "unit"}
 TAKES = ("last", "first", "all", "count")
+SINGLE_TAKES = ("last", "first")  # these give one value, the others a list or number
+DEFAULT_TAKE = "last"
+
+BUILTIN = "built-in"  # origin of built-in tasks
+
+CONFIG_CACHE = "config.json"
+
+# Raise when parsing changes (say, a new constructor in _yaml_loader): an
+# editable install keeps its version number, so old entries would survive.
+CACHE_FORMAT = 1
 
 
 class ConfigError(Exception):
@@ -53,7 +66,7 @@ class Task:
         self.desc = desc
         self.commands: list[str] = []
         self.deps: list[str] = []
-        self.output = "on-error"
+        self.output = ON_ERROR
         self.shell = False
         self.sources: list[str] = []
         self.outputs: list[str] = []
@@ -68,14 +81,14 @@ class Task:
         self.summary = summary
 
 
-BUILTIN = "built-in"  # origin of built-in tasks
-
-
 class Config:
     def __init__(self, root: str, path: str, tasks: dict[str, Task]) -> None:
         self.root = root  # directory containing pls.yml; tasks run here
         self.path = path
         self.tasks = tasks
+
+
+# --- Public API ---------------------------------------------------------------
 
 
 def find(start: str) -> str | None:
@@ -110,13 +123,12 @@ def load(path: str) -> Config:
     return Config(root=root, path=os.path.abspath(path), tasks=tasks)
 
 
+def suggest(word: object, options: Iterable[str]) -> str:
+    match = difflib.get_close_matches(str(word), list(options), n=1)
+    return f" (did you mean '{match[0]}'?)" if match else ""
+
+
 # --- Cache of parsed files ----------------------------------------------------
-
-CONFIG_CACHE = "config.json"
-
-# Raise when parsing changes (say, a new constructor in _yaml_loader): an
-# editable install keeps its version number, so old entries would survive.
-CACHE_FORMAT = 1
 
 
 class _ParseCache:
@@ -131,7 +143,8 @@ class _ParseCache:
     matters: JSON turns every key into text, so a task named `no:` (False in
     YAML) would come back as "false" and slip through the "is not text" check.
     Data that passed the checks holds only text keys, text, lists of text,
-    numbers (report bounds), true/false and null, which survive JSON unchanged. Errors are never cached.
+    numbers (report bounds), true/false and null, which survive JSON unchanged.
+    Errors are never cached.
     """
 
     def __init__(self, root: str) -> None:
@@ -148,17 +161,17 @@ class _ParseCache:
         # The other order would store the old content with the new stamp and
         # keep serving it until the file changes again.
         try:
-            st = stamp(path)
+            file_stamp = stamp(path)
         except OSError:
-            st = None  # _read_yaml reports the error
+            file_stamp = None  # _read_yaml reports the error
         entry = self.files.get(path)
-        if st is not None and isinstance(entry, dict) and entry.get("stamp") == st:
+        if file_stamp is not None and isinstance(entry, dict) and entry.get("stamp") == file_stamp:
             data = entry.get("data")
         else:
             data = _read_yaml(path, shown)
             self.parsed = True
-        if st is not None:
-            self.used[path] = {"stamp": st, "data": data}
+        if file_stamp is not None:
+            self.used[path] = {"stamp": file_stamp, "data": data}
         return data
 
     def save(self) -> None:
@@ -174,7 +187,8 @@ class _ParseCache:
             pass  # only a speed-up; a read-only folder must not break pls
 
 
-# --- YAML loading -----------------------------------------------------------
+# --- YAML loading -------------------------------------------------------------
+
 
 _loader: type[SafeLoader] | None = None
 
@@ -186,7 +200,7 @@ def _yaml_loader() -> type[SafeLoader]:
 
         base = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # the C loader is faster
 
-        class Loader(base):  # type: ignore[misc, valid-type]
+        class Loader(base):  # type: ignore[misc, valid-type]  # base is known only at run time
             pass
 
         Loader.add_constructor(
@@ -219,6 +233,9 @@ def _read_yaml(path: str, shown: str) -> object:
         raise ConfigError(f"{shown}: {e}") from None
     except yaml.YAMLError as e:
         raise ConfigError(f"{shown}: invalid YAML: {e}") from None
+
+
+# --- Validation ---------------------------------------------------------------
 
 
 def _load_file(
@@ -264,7 +281,7 @@ def _parse_task(name: object, raw: object, shown: str) -> Task:
     task.desc = _string(raw.get("desc", ""), f"{where}: desc")
     task.commands = _commands(raw.get("run", ""), where)
     task.deps = _string_list(raw.get("deps", []), f"{where}: deps")
-    task.output = _string(raw.get("output", "on-error"), f"{where}: output")
+    task.output = _string(raw.get("output", ON_ERROR), f"{where}: output")
     if task.output not in OUTPUT_MODES:
         raise ConfigError(
             f"{where}: output must be one of {', '.join(OUTPUT_MODES)}, not '{task.output}'"
@@ -283,7 +300,7 @@ def _parse_task(name: object, raw: object, shown: str) -> Task:
     if task.report:
         if not task.commands:
             raise ConfigError(f"{where}: report needs run (it reads the output)")
-        if task.output == "live":
+        if task.output == LIVE:
             # live hands the command the real terminal, so pls never sees
             # the output (decided with Dani 21.12.2026, docs/design/report.md).
             raise ConfigError(
@@ -311,7 +328,7 @@ def _report(value: object, where: str) -> dict[str, dict]:
         if "match" not in spec:
             raise ConfigError(f"{at}: needs match (a regular expression)")
         _string(spec["match"], f"{at}: match")
-        take = _string(spec.get("take", "last"), f"{at}: take")
+        take = _string(spec.get("take", DEFAULT_TAKE), f"{at}: take")
         if take not in TAKES:
             raise ConfigError(f"{at}: take must be one of {', '.join(TAKES)}, not '{take}'")
         if "equals" in spec and not (isinstance(spec["equals"], str) or _is_number(spec["equals"])):
@@ -328,7 +345,7 @@ def _report(value: object, where: str) -> dict[str, dict]:
             raise ConfigError(f"{at}: min is greater than max")
         if not isinstance(spec.get("optional", False), bool):
             raise ConfigError(f"{at}: optional must be true or false")
-        if spec.get("optional") and take in ("all", "count"):
+        if spec.get("optional") and take not in SINGLE_TAKES:
             raise ConfigError(f"{at}: optional has no effect with take: {take} (none found is 0)")
         if "unit" in spec:
             if not isinstance(spec["unit"], str) or not spec["unit"].strip():
@@ -348,7 +365,7 @@ def _report(value: object, where: str) -> dict[str, dict]:
                     f"{where}: report '{name}': equals: unknown value '${{{ref}}}'"
                     + suggest(ref, report)
                 )
-            if target.get("take", "last") not in ("first", "last") or ref == name:
+            if target.get("take", DEFAULT_TAKE) not in SINGLE_TAKES or ref == name:
                 raise ConfigError(
                     f"{where}: report '{name}': equals: '${{{ref}}}' must be another "
                     f"single value (take: first or last)"
@@ -410,8 +427,3 @@ def _check_keys(data: dict, allowed: set[str], where: str) -> None:
     for key in data:
         if key not in allowed:
             raise ConfigError(f"{where}: unknown key '{key}'" + suggest(key, allowed))
-
-
-def suggest(word: object, options: Iterable[str]) -> str:
-    match = difflib.get_close_matches(str(word), list(options), n=1)
-    return f" (did you mean '{match[0]}'?)" if match else ""

@@ -26,8 +26,8 @@ def stamp(path: str) -> list[int]:
 
     A list, not a tuple, so that it compares equal after a trip through JSON.
     """
-    st = os.stat(path)
-    return [st.st_size, st.st_mtime_ns]
+    status = os.stat(path)
+    return [status.st_size, status.st_mtime_ns]
 
 
 def read_json(root: str, name: str) -> dict:
@@ -57,5 +57,5 @@ def write_json(root: str, name: str, data: dict, sort_keys: bool = False) -> Non
         try:
             os.remove(tmp)
         except OSError:
-            pass
+            pass  # perhaps never created; the error above is the one that matters
         raise

@@ -23,9 +23,8 @@ import sys
 import tomllib
 
 from .config import Config
+from .exitcodes import INTERRUPTED, NOT_FOUND
 from .ui import BOLD, Ui
-
-INTERRUPTED = 130
 
 # Where to get a missing program; shown instead of a bare "not found".
 HINTS = {
@@ -58,7 +57,7 @@ def install(config: Config, ui: Ui, args: list[str]) -> int:
         exe = shutil.which(argv[0])  # finds npm.cmd on Windows
         if exe is None:
             ui.error(f"pls install: {argv[0]} not found; {HINTS[argv[0]]}")
-            return 127
+            return NOT_FOUND
         try:
             # Live, with the console's stdin: installs take a while and may ask.
             code = subprocess.run([exe, *argv[1:]], cwd=config.root, check=False).returncode

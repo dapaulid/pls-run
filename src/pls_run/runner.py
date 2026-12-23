@@ -12,9 +12,10 @@ import time
 
 from . import commands, timings
 from .cache import Cache, fingerprint
-from .config import Config, ConfigError, Task
+from .config import LIVE, ON_ERROR, STREAM, Config, ConfigError, Task
+from .exitcodes import INTERRUPTED, NOT_FOUND
 from .state import state_dir
-from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, _isatty, duration
+from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, duration, is_terminal
 
 TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
 if TYPE_CHECKING:
@@ -25,7 +26,12 @@ TAIL_LINES = 50  # lines of output shown when a command fails
 # 23.12.2026). Without an earlier run, or when it takes longer than usual, the
 # line appears after this time.
 SHORT_TASK_S = 1.0
-INTERRUPTED = 130  # exit code after Ctrl+C, as in shells
+STATUS_INTERVAL_S = 0.1  # how often the status line is redrawn
+READ_BYTES = 65536  # at most this much output at once
+# After Ctrl+C: how long a command may take to stop, and then how long to wait
+# for the rest of its output (not longer, a grandchild may hold the pipe).
+STOP_TIMEOUT_S = 3
+LAST_OUTPUT_S = 1
 
 
 class Outcome:  # a plain class, not a dataclass: see Task in config.py
@@ -38,18 +44,15 @@ class Outcome:  # a plain class, not a dataclass: see Task in config.py
         self.skipped = skipped  # up to date
 
 
-def _now() -> str:
-    # In every summary, so that whoever reads the output later knows when it
-    # was: Dani, and Claude, who has no clock of its own (wish of 20.12.2026).
-    return time.strftime("%Y-%m-%d %H:%M:%S")
-
-
 class Interrupted(Exception):
     """Ctrl+C. `output` is what the command had printed, if pls collected it."""
 
     def __init__(self, output: bytes = b"") -> None:
         super().__init__()
         self.output = output
+
+
+# --- Public API ---------------------------------------------------------------
 
 
 def plan(config: Config, name: str) -> list[Task]:
@@ -148,18 +151,15 @@ class Runner:
 
     def _task_line(self, task: Task, outcome: Outcome) -> None:
         ui = self.ui
+        took = ui.paint(duration(outcome.seconds), DIM)
         if outcome.skipped:
             ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint('up to date', DIM)}")
         elif outcome.ok:
-            ui.line(
-                f"  {ui.paint(ui.ok, GREEN)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}"
-            )
+            ui.line(f"  {ui.paint(ui.ok, GREEN)} {task.name}  {took}")
         else:
-            ui.line(
-                f"  {ui.paint(ui.fail, RED)} {task.name}  {ui.paint(duration(outcome.seconds), DIM)}"
-            )
+            ui.line(f"  {ui.paint(ui.fail, RED)} {task.name}  {took}")
 
-    # --- one task -----------------------------------------------------------
+    # --- One task -------------------------------------------------------------
 
     def _run_task(self, task: Task, args: list[str]) -> Outcome:
         if task.action is not None:
@@ -170,26 +170,26 @@ class Runner:
             return Outcome(ok=True)
         # Extra arguments change the result, so such runs never use the cache.
         use_cache = bool(task.sources) and not args
-        fp = fingerprint(task, self.config.root) if use_cache else ""
-        if use_cache and not self.force and self.cache.up_to_date(task, fp):
+        digest = fingerprint(task, self.config.root) if use_cache else ""
+        if use_cache and not self.force and self.cache.up_to_date(task, digest):
             rows = self.cache.report(task) if task.report else None
             if rows:
                 self.reports.append((task.name, rows))  # from the last run
             return Outcome(ok=True, skipped=True)
 
-        mode = "live" if self.verbose else task.output
-        if mode == "live" and task.report:
+        mode = LIVE if self.verbose else task.output
+        if mode == LIVE and task.report:
             # -v: a report needs to read the output, live never does
             # (pls.yml cannot say live with a report, config.py refuses it).
-            mode = "stream"
-        if mode == "stream" and not self._terminal() and not task.report:
+            mode = STREAM
+        if mode == STREAM and not self._terminal() and not task.report:
             # Without a terminal there is no status line, and the output is
             # best passed on untouched (no forced colors in a file or pipe).
             # A report still needs the pipe.
-            mode = "live"
+            mode = LIVE
         root = self.config.root
         timing_key = timings.key(task.name, args)
-        expected = None if mode == "live" else timings.estimate(root, timing_key)
+        expected = None if mode == LIVE else timings.estimate(root, timing_key)
         log_path = self._log_path(task.name)
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         start = time.perf_counter()
@@ -204,7 +204,7 @@ class Runner:
                 except Interrupted as e:
                     # Why was it stopped? Perhaps it seemed to hang: the last
                     # lines often say what it waited for (Dani, 22.12.2026).
-                    if mode == "on-error" and e.output:
+                    if mode == ON_ERROR and e.output:
                         self._show_failure(task, line, e.output, log_path)
                     raise
                 collected.append(output)
@@ -215,7 +215,7 @@ class Runner:
                     # Missing values are not judged: the command may have
                     # stopped before printing them.
                     self._evaluate(task, collected, judge_missing=False)
-                    if mode == "on-error":  # otherwise the output is on screen already
+                    if mode == ON_ERROR:  # otherwise the output is on screen already
                         self._show_failure(task, line, output, log_path)
                     return Outcome(ok=False, code=code, seconds=seconds)
         seconds = time.perf_counter() - start
@@ -231,7 +231,7 @@ class Runner:
                 return Outcome(ok=False, code=1, seconds=seconds)
             rows = report.stored(rows)
         if use_cache:
-            self.cache.remember(task, fp, rows)
+            self.cache.remember(task, digest, rows)
         # Only successful runs: a failure often stops early and would make
         # the next estimate too short.
         timings.record(root, timing_key, seconds)
@@ -239,7 +239,7 @@ class Runner:
 
     def _terminal(self) -> bool:
         """Does pls write to a terminal (status line, forced colors)?"""
-        return self.ui.tty and _isatty(sys.stdout)
+        return self.ui.tty and is_terminal(sys.stdout)
 
     def _evaluate(
         self, task: Task, collected: list[bytes], judge_missing: bool
@@ -283,16 +283,16 @@ class Runner:
         if cmd is None:
             message = f"command not found: {commands.split(line)[0]}\n".encode()
             log.write(message)
-            if mode != "on-error":  # on-error shows it with the failure output
+            if mode != ON_ERROR:  # on-error shows it with the failure output
                 self.ui.error(message.decode().rstrip())
-            return 127, message
+            return NOT_FOUND, message
         root = self.config.root
-        if mode == "live":
+        if mode == LIVE:
             self.ui.clear_status()
             proc = subprocess.Popen(cmd, cwd=root, shell=task.shell)
             return self._wait(proc), b""
 
-        stream = mode == "stream"
+        stream = mode == STREAM
         env = None
         if (
             stream
@@ -325,7 +325,7 @@ class Runner:
         def read() -> None:
             fd = pipe.fileno()
             while True:
-                data = os.read(fd, 65536)
+                data = os.read(fd, READ_BYTES)
                 if not data:
                     break
                 log.write(data)
@@ -345,10 +345,10 @@ class Runner:
                 ui = self.ui
                 progress = ui.progress(time.perf_counter() - start, expected)
                 ui.status(f"… {task.name}  {progress}  {ui.paint(line, DIM)}")
-                reader.join(0.1)  # returns at once when the output ends
+                reader.join(STATUS_INTERVAL_S)  # returns at once when the output ends
         except KeyboardInterrupt:
             self._stop(proc)
-            reader.join(1)  # the rest of the output; not longer, a grandchild may hold the pipe
+            reader.join(LAST_OUTPUT_S)
             raise Interrupted(b"".join(chunks)) from None
         finally:
             if not reader.is_alive():  # the reader still uses it otherwise
@@ -369,7 +369,7 @@ class Runner:
     def _stop(proc: subprocess.Popen[bytes]) -> None:
         # Ctrl+C reaches the child too (same console); give it a moment.
         try:
-            proc.wait(timeout=3)
+            proc.wait(timeout=STOP_TIMEOUT_S)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
             proc.kill()
             proc.wait()
@@ -386,3 +386,12 @@ class Runner:
         sys.stdout.write("\n".join(shown) + ("\n" if shown else ""))
         sys.stdout.flush()
         ui.line(ui.paint(f"── log: {rel_log}", YELLOW))
+
+
+# --- Internals ----------------------------------------------------------------
+
+
+def _now() -> str:
+    # In every summary, so that whoever reads the output later knows when it
+    # was: Dani, and Claude, who has no clock of its own (wish of 20.12.2026).
+    return time.strftime("%Y-%m-%d %H:%M:%S")

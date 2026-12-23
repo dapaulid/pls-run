@@ -32,6 +32,9 @@ TIMESTAMP = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
 PY = '"' + sys.executable.replace("\\", "/") + '"'
 
 
+# --- Helpers ------------------------------------------------------------------
+
+
 class Project:
     def __init__(self, files: str | dict[str, str]) -> None:
         """`files` by name, or just the text of pls.yml."""
@@ -65,6 +68,9 @@ class Project:
 
     def close(self) -> None:
         self.tmp.cleanup()
+
+
+# --- Running tasks ------------------------------------------------------------
 
 
 class SplitTest(unittest.TestCase):
@@ -370,6 +376,9 @@ class PlsTest(unittest.TestCase):
         self.assertIn("did you mean 'build'", r.stderr)
 
 
+# --- Built-in tasks -----------------------------------------------------------
+
+
 class BuiltinTest(unittest.TestCase):
     def project(self, files: str | dict[str, str]) -> Project:
         p = Project(files)
@@ -604,7 +613,7 @@ class BuiltinTest(unittest.TestCase):
             ([KeyboardInterrupt], INTERRUPTED, [["npm", "install"]]),
         ]:
             with (
-                mock.patch("pls_run.install.shutil.which", side_effect=lambda name: name),
+                mock.patch("pls_run.install.shutil.which", side_effect=str),
                 mock.patch("pls_run.install.subprocess.run", side_effect=results) as run,
             ):
                 self.assertEqual(install(config, Ui(io.StringIO()), []), code)
@@ -878,6 +887,9 @@ class VersionTest(unittest.TestCase):
         self.assertIn(top, ("Unreleased", __version__))
 
 
+# --- Reading pls.yml ----------------------------------------------------------
+
+
 class ConfigTest(unittest.TestCase):
     def check_error(self, text: str, expected: str) -> None:
         p = Project({"pls.yml": text})
@@ -977,6 +989,9 @@ class ConfigTest(unittest.TestCase):
             p.close()
 
 
+# --- Up-to-date tasks and stored state ----------------------------------------
+
+
 class TaskCacheTest(unittest.TestCase):
     def test_two_runs_at_once_keep_a_failure(self) -> None:
         # Run A starts, run B fails task x and forgets it, then A finishes y.
@@ -1044,6 +1059,9 @@ class FailedWriteTest(unittest.TestCase):
             self.assertRaises(PermissionError),
         ):
             cache.forget(task)
+
+
+# --- Report -------------------------------------------------------------------
 
 
 class ReportTest(unittest.TestCase):
@@ -1141,8 +1159,11 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("· 20\n", first.stderr)
         again = p.pls("measure")
         self.assertRegex(self.last_line(again), "measure is up to date")
-        report = lambda r: r.stderr[: r.stderr.rindex("\n", 0, len(r.stderr) - 1)]
-        self.assertEqual(report(again), report(first))
+
+        def without_last_line(r: subprocess.CompletedProcess) -> str:
+            return r.stderr[: r.stderr.rindex("\n", 0, len(r.stderr) - 1)]
+
+        self.assertEqual(without_last_line(again), without_last_line(first))
 
     def test_several_tasks_in_one_block(self) -> None:
         p = self.project("""\
@@ -1210,6 +1231,9 @@ class ReportTest(unittest.TestCase):
         r = p.pls("measure")
         self.assertEqual(r.returncode, 2)
         self.assertIn("report 't': match: missing )", r.stderr)
+
+
+# --- Run times and status line ------------------------------------------------
 
 
 class TimingsTest(unittest.TestCase):
@@ -1432,6 +1456,9 @@ class TimingsTest(unittest.TestCase):
         self.assertEqual(clip(red + "def", 5), red + "d…\033[0m")
         self.assertEqual(clip(red + "def", 3), "\033[31mab\033[0m…\033[0m")
         self.assertEqual(clip("abcdef", 4), "abc…")
+
+
+# --- Cache of parsed files ----------------------------------------------------
 
 
 class ConfigCacheTest(unittest.TestCase):

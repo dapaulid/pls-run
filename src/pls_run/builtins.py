@@ -20,6 +20,13 @@ from .state import STATE_DIR
 from .ui import BOLD, CYAN, DIM, YELLOW, Ui, interactive
 
 BUILD_DIR = "build"
+TIMINGS_ROWS = 10  # shown by `pls timings` without a number
+
+
+TIMINGS_BAR = 20  # width of the bar in `pls timings`
+
+
+# --- Public API ---------------------------------------------------------------
 
 
 def builtin_tasks() -> list[Task]:
@@ -40,13 +47,15 @@ def builtin_tasks() -> list[Task]:
             name="install",
             origin=BUILTIN,
             action=_install,
-            desc="install dependencies, and the project's command on PATH (editable; -n: only show)",
+            desc="install dependencies, and the project's command on PATH "
+            "(editable; -n: only show)",
         ),
         Task(
             name="release",
             origin=BUILTIN,
             action=_release,
-            desc="tag the version from CHANGELOG.md, push main, tag and release branch (asks first)",
+            desc="tag the version from CHANGELOG.md, push main, tag and release branch "
+            "(asks first)",
         ),
         Task(
             name="init",
@@ -60,13 +69,14 @@ def builtin_tasks() -> list[Task]:
             origin=BUILTIN,
             action=timings,
             summary=False,
-            desc="slowest tasks from earlier runs ([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])",
+            desc="slowest tasks from earlier runs "
+            "([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])",
         ),
     ]
 
 
 def timings(config: Config, ui: Ui, args: list[str]) -> int:
-    from .timings import reset, table  # lazy: only needed here
+    from .timings import TABLE_MIN_S, reset, table  # lazy: only needed here
 
     usage = "usage: [N] [TASK] [--min SECONDS], or --reset [TASK]"
     limit, prefix, min_seconds, resetting = None, "", None, False
@@ -105,8 +115,8 @@ def timings(config: Config, ui: Ui, args: list[str]) -> int:
         else:
             ui.line(f"reset timings of {len(gone)} task(s)")
         return 0
-    limit = 10 if limit is None else limit
-    min_seconds = 1.0 if min_seconds is None else min_seconds
+    limit = TIMINGS_ROWS if limit is None else limit
+    min_seconds = TABLE_MIN_S if min_seconds is None else min_seconds
     rows, below = table(config.root, prefix, min_seconds)
     shown, beyond = rows[:limit], rows[limit:]
     if shown:
@@ -121,62 +131,6 @@ def timings(config: Config, ui: Ui, args: list[str]) -> int:
     for note in notes:
         ui.note(f"({note})")
     return 0
-
-
-def _install(config: Config, ui: Ui, args: list[str]) -> int:
-    from .install import install  # lazy: only needed when installing
-
-    return install(config, ui, args)
-
-
-def _init(config: Config, ui: Ui, args: list[str]) -> int:
-    # Inside a project: here a pls.yml exists already (init refuses), or it
-    # is in a parent and init writes a new one for this directory.
-    from . import init  # lazy: only needed here
-
-    return init.run(os.getcwd(), ui, args, found=config.path)
-
-
-def _release(config: Config, ui: Ui, args: list[str]) -> int:
-    from .release import release  # lazy: only needed when releasing
-
-    return release(config, ui, args)
-
-
-TIMINGS_BAR = 20
-
-
-def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]) -> None:
-    """Look chosen by Dani from three previews (20.12.2026): the median right
-    after the name, bright, with a bar like the progress bar, so you see at a
-    glance what eats the time; the rest gray; the count of runs near the end.
-    A vertical line after the name and a rule under the header separate both
-    row and column headers."""
-    header = ["task", "median", "min", "max", "runs", "last run"]
-    cells = [c for _, c in rows]
-    w = [max(len(r[i]) for r in [header, *cells]) for i in range(len(header))]
-    plain = ui.full != "#"  # Unicode works here
-    bar_line, cross, rule = ("│", "┼", "─") if plain else ("|", "+", "-")
-    top = rows[0][0]
-
-    def right(i: int, c: str) -> str:
-        return c.rjust(w[i])
-
-    head = (
-        f"{'task'.ljust(w[0])} {bar_line} {right(1, 'median')}  {' ' * TIMINGS_BAR}  "
-        f"{right(2, 'min')}  {right(3, 'max')}  {right(4, 'runs')}  last run"
-    )
-    ui.line(ui.paint(head, DIM))
-    after = 1 + w[1] + 2 + TIMINGS_BAR + 2 + w[2] + 2 + w[3] + 2 + w[4] + 2 + w[5]
-    ui.line(ui.paint(rule * (w[0] + 1) + cross + rule * after, DIM))
-    for median, (task, med, lo, hi, runs, last) in rows:
-        filled = max(1, round(TIMINGS_BAR * median / top))
-        bar = ui.paint(ui.full * filled, CYAN) + ui.paint(ui.empty * (TIMINGS_BAR - filled), DIM)
-        rest = f"{right(2, lo)}  {right(3, hi)}  {right(4, runs)}  {last}"
-        ui.line(
-            f"{task.ljust(w[0])} {ui.paint(bar_line, DIM)} "
-            f"{ui.paint(right(1, med), BOLD)}  {bar}  {ui.paint(rest.rstrip(), DIM)}"
-        )
 
 
 def clean(config: Config, ui: Ui, args: list[str]) -> int:
@@ -231,13 +185,7 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         if not interactive():
             ui.error("not asking without a terminal; run with -y to remove them")
             return 1
-        ui.out.write("Remove them? [y/N] ")
-        ui.out.flush()
-        try:
-            answer = input().strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            answer = ""
-        if answer not in ("y", "yes", "j", "ja"):
+        if not ui.confirm("Remove them?"):
             ui.line("cancelled, nothing removed")
             return 1
     done = git.run(config.root, "clean", "-fdX")
@@ -247,6 +195,63 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
     _remove_tree(state)
     ui.line(f"removed {len(paths)} path(s)")
     return 0
+
+
+# --- Internals ----------------------------------------------------------------
+
+
+def _install(config: Config, ui: Ui, args: list[str]) -> int:
+    from .install import install  # lazy: only needed when installing
+
+    return install(config, ui, args)
+
+
+def _init(config: Config, ui: Ui, args: list[str]) -> int:
+    # Inside a project: here a pls.yml exists already (init refuses), or it
+    # is in a parent and init writes a new one for this directory.
+    from . import init  # lazy: only needed here
+
+    return init.run(os.getcwd(), ui, args, found=config.path)
+
+
+def _release(config: Config, ui: Ui, args: list[str]) -> int:
+    from .release import release  # lazy: only needed when releasing
+
+    return release(config, ui, args)
+
+
+def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]) -> None:
+    """Look chosen by Dani from three previews (20.12.2026): the median right
+    after the name, bright, with a bar like the progress bar, so you see at a
+    glance what eats the time; the rest gray; the count of runs near the end.
+    A vertical line after the name and a rule under the header separate both
+    row and column headers."""
+    header = ["task", "median", "min", "max", "runs", "last run"]
+    cells = [c for _, c in rows]
+    widths = [max(len(row[i]) for row in [header, *cells]) for i in range(len(header))]
+    plain = ui.full != "#"  # Unicode works here
+    bar_line, cross, rule = ("│", "┼", "─") if plain else ("|", "+", "-")
+    longest = rows[0][0]
+
+    def right(column: int, text: str) -> str:
+        return text.rjust(widths[column])
+
+    head = (
+        f"{'task'.ljust(widths[0])} {bar_line} {right(1, 'median')}  {' ' * TIMINGS_BAR}  "
+        f"{right(2, 'min')}  {right(3, 'max')}  {right(4, 'runs')}  last run"
+    )
+    ui.line(ui.paint(head, DIM))
+    gaps = 1 + 5 * 2  # after the vertical line, then two spaces between columns
+    after = sum(widths[1:]) + TIMINGS_BAR + gaps
+    ui.line(ui.paint(rule * (widths[0] + 1) + cross + rule * after, DIM))
+    for median, (task, median_text, low, high, runs, last) in rows:
+        filled = max(1, round(TIMINGS_BAR * median / longest))
+        bar = ui.paint(ui.full * filled, CYAN) + ui.paint(ui.empty * (TIMINGS_BAR - filled), DIM)
+        rest = f"{right(2, low)}  {right(3, high)}  {right(4, runs)}  {last}"
+        ui.line(
+            f"{task.ljust(widths[0])} {ui.paint(bar_line, DIM)} "
+            f"{ui.paint(right(1, median_text), BOLD)}  {bar}  {ui.paint(rest.rstrip(), DIM)}"
+        )
 
 
 def _has_state(state: str) -> bool:

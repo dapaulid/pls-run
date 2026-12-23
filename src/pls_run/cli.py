@@ -34,27 +34,27 @@ def main(argv: list[str] | None = None) -> int:
     ui = Ui()
 
     verbose = force = False
-    i = 0
-    while i < len(argv) and argv[i].startswith("-"):
-        opt = argv[i]
-        if opt in ("-v", "--verbose"):
+    position = 0
+    while position < len(argv) and argv[position].startswith("-"):
+        option = argv[position]
+        if option in ("-v", "--verbose"):
             verbose = True
-        elif opt in ("-f", "--force"):
+        elif option in ("-f", "--force"):
             force = True
-        elif opt in ("-l", "--list"):
+        elif option in ("-l", "--list"):
             pass  # listing is what happens without a task anyway
-        elif opt in ("-V", "--version"):
+        elif option in ("-V", "--version"):
             print(f"pls {__version__}")
             return 0
-        elif opt in ("-h", "--help"):
+        elif option in ("-h", "--help"):
             print(USAGE, end="")
             return 0
         else:
-            ui.error(f"pls: unknown option {opt}", hint=" (see pls -h)")
+            ui.error(f"pls: unknown option {option}", hint=" (see pls -h)")
             return 2
-        i += 1
-    task_name = argv[i] if i < len(argv) else None
-    args = argv[i + 1 :]
+        position += 1
+    task_name = argv[position] if position < len(argv) else None
+    args = argv[position + 1 :]
 
     path = find(os.getcwd())
     if path is None:

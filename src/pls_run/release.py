@@ -18,6 +18,7 @@ from dataclasses import dataclass  # fine here: this module loads only for `pls 
 
 from . import git
 from .config import BUILTIN, Config
+from .exitcodes import NOT_FOUND
 from .ui import BOLD, DIM, GREEN, Ui, interactive
 
 CHANGELOG = "CHANGELOG.md"
@@ -49,6 +50,9 @@ class Section:
         return f"{self.version} – {self.title}" if self.title else self.version
 
 
+# --- Public API ---------------------------------------------------------------
+
+
 def parse_changelog(text: str) -> Section:
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if line.startswith("## ")), None)
@@ -60,14 +64,14 @@ def parse_changelog(text: str) -> Section:
             f"{CHANGELOG}: the top section is Unreleased; give it a version first, "
             f"e.g. '## 2.1 – Title', and commit"
         )
-    m = _HEADING.match(heading)
-    if not m:
+    match = _HEADING.match(heading)
+    if not match:
         raise ReleaseError(
             f"{CHANGELOG}: cannot read the version in '{heading}'; expected e.g. '## 2.1 – Title'"
         )
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
     body = "\n".join(lines[start + 1 : end]).strip()
-    return Section(version=m["version"], title=m["title"] or "", body=body)
+    return Section(version=match["version"], title=match["title"] or "", body=body)
 
 
 def version_key(version: str) -> tuple[int, ...]:
@@ -125,6 +129,9 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
     ui.line(f"pushed {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
     ui.line(ui.paint(f"released {section.heading}", GREEN, BOLD))
     return 0
+
+
+# --- Internals ----------------------------------------------------------------
 
 
 def _prepare(config: Config, ui: Ui) -> Section:
@@ -199,20 +206,15 @@ def _confirm(ui: Ui, question: str) -> bool:
     if not interactive():
         ui.error("pls release only runs from a terminal, where a person can answer")
         return False
-    ui.out.write(f"{question} [y/N] ")
-    ui.out.flush()
-    try:
-        return input().strip().lower() in ("y", "yes", "j", "ja")
-    except (EOFError, KeyboardInterrupt):
-        return False
+    return ui.confirm(question)
 
 
 def _git_out(config: Config, *args: str, allow_fail: bool = False) -> str:
-    r = git.run(config.root, *args)
-    if r.returncode == git.NOT_FOUND:
-        raise ReleaseError(r.stderr)  # never allowed: nothing works without git
-    if r.returncode != 0:
+    result = git.run(config.root, *args)
+    if result.returncode == NOT_FOUND:
+        raise ReleaseError(result.stderr)  # never allowed: nothing works without git
+    if result.returncode != 0:
         if allow_fail:
             return ""
-        raise ReleaseError(f"git {' '.join(args)} failed: {r.stderr.strip()}")
-    return r.stdout.strip()
+        raise ReleaseError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout.strip()

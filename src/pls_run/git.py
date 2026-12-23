@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 
-NOT_FOUND = 127  # exit code of a program that is not there, as in shells
+from .exitcodes import NOT_FOUND
 
 
 def run(root: str, *args: str) -> subprocess.CompletedProcess[str]:
