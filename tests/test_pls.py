@@ -847,7 +847,7 @@ class ReleaseTest(unittest.TestCase):
         self.git("checkout", "-q", "main")
         self.assert_refused("origin/release is not an ancestor of main")
 
-    def test_only_a_clear_yes_releases(self) -> None:
+    def test_yes_or_enter_releases(self) -> None:
         import io
         from unittest import mock
 
@@ -858,7 +858,7 @@ class ReleaseTest(unittest.TestCase):
             ("y", True),
             (" Yes ", True),
             ("ja", True),
-            ("", False),
+            ("", True),
             ("n", False),
             ("yess", False),
             (EOFError, False),

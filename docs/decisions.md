@@ -187,6 +187,8 @@ Rejected:
 
 Details: one `git push --atomic origin main v2.1 main:refs/heads/release`, so either everything arrives or nothing. Without force, `release` can only fast-forward. If the push fails, the local tag is deleted so the next try starts clean.
 
+Enter means yes at the question before the tag (Dani, 24.12.2026: he trusts the workflow by now, and all checks have passed at that point). Ctrl+C, no input or a typo still mean no. `clean-all` keeps no as default: it deletes files that git cannot bring back.
+
 ## install
 
 Dani's goal (20.12.2026): after `pls install` all dependencies are there, and if the project offers a command line tool, it works in every console and always runs the current code, so it can be tried anywhere. Two steps, detected from files every project has anyway:

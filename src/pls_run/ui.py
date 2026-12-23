@@ -136,15 +136,17 @@ class Ui:
                 sys.stdout.flush()
             self._line_start = True
 
-    def confirm(self, question: str) -> bool:
-        """Asks on the terminal; anything but a clear yes is a no. Callers check
-        interactive() first and say what to do without a terminal."""
-        self.out.write(f"{question} [y/N] ")
+    def confirm(self, question: str, enter_means_yes: bool = False) -> bool:
+        """Asks on the terminal; anything but a clear yes is a no, and Enter alone
+        is what the caller says. Callers check interactive() first and say what
+        to do without a terminal."""
+        self.out.write(f"{question} {'[Y/n]' if enter_means_yes else '[y/N]'} ")
         self.out.flush()
         try:
-            return input().strip().lower() in YES
+            answer = input().strip().lower()
         except (EOFError, KeyboardInterrupt):
             return False  # Ctrl+C or no input at a question: rather not
+        return answer in YES or (enter_means_yes and not answer)
 
     def _want_color(self) -> bool:
         if os.environ.get("NO_COLOR"):

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pls release`: Enter now means yes at the question before the tag (`[Y/n]`); `pls clean-all` still needs a clear yes
+
 ## 0.5.0 – Reports
 
 - New `report` for a task: values pulled out of the output with regular expressions, shown above the last line, with expectations (`equals`, `tolerance`, `min`, `max`) that fail the task when missed, and a `unit`

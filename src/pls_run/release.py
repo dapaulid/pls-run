@@ -206,7 +206,7 @@ def _confirm(ui: Ui, question: str) -> bool:
     if not interactive():
         ui.error("pls release only runs from a terminal, where a person can answer")
         return False
-    return ui.confirm(question)
+    return ui.confirm(question, enter_means_yes=True)
 
 
 def _git_out(config: Config, *args: str, allow_fail: bool = False) -> str:
