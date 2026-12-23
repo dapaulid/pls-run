@@ -11,10 +11,10 @@ from __future__ import annotations
 import os
 import shutil
 import stat
-import subprocess
 import sys
 from collections.abc import Callable
 
+from . import git
 from .config import BUILTIN, CONFIG_CACHE, FILENAME, Config, Task
 from .state import STATE_DIR
 from .ui import BOLD, CYAN, DIM, RED, YELLOW, Ui, interactive
@@ -207,7 +207,7 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         else:
             ui.line(ui.paint(f"pls clean-all: unknown argument {arg} (only -y)", RED))
             return 2
-    preview = _git(config, "clean", "-ndX")
+    preview = git.run(config.root, "clean", "-ndX")
     if preview.returncode != 0:
         ui.line(ui.paint("pls clean-all: " + (preview.stderr.strip() or "git failed"), RED))
         return preview.returncode
@@ -244,7 +244,7 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         if answer not in ("y", "yes", "j", "ja"):
             ui.line("cancelled, nothing removed")
             return 1
-    done = _git(config, "clean", "-fdX")
+    done = git.run(config.root, "clean", "-fdX")
     if done.returncode != 0:
         ui.line(ui.paint("pls clean-all: " + (done.stderr.strip() or "git failed"), RED))
         return done.returncode
@@ -258,21 +258,6 @@ def _has_state(state: str) -> bool:
         return bool(set(os.listdir(state)) - {".gitignore", CONFIG_CACHE})
     except OSError:
         return False
-
-
-def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(
-            ["git", *args],
-            cwd=config.root,
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-    except FileNotFoundError:
-        return subprocess.CompletedProcess(args, 127, "", "git not found")
 
 
 def _remove_tree(path: str) -> None:

@@ -7,6 +7,8 @@
 - Ctrl+C shows the last lines of the output, as a failure does: they often say what a task that seems to hang was waiting for
 - Fix: resizing the terminal while the progress bar is shown left pieces of it behind
 - Fix: on Linux `pls clean-all` always listed `.pls/` and never said `nothing to remove`
+- Fix: `pls install` reported success when `pyproject.toml` was broken; now it stops and says what is wrong
+- Fix: `pls release` crashed without git; now it says `git not found`
 
 ## 0.4.0 – pls init
 

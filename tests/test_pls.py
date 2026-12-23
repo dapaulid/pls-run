@@ -615,8 +615,20 @@ class BuiltinTest(unittest.TestCase):
 
         p = self.project({"package.json": "{broken", "pyproject.toml": "[broken"})
         steps, notes, problems = plan(p.dir)
-        self.assertEqual((steps, problems), ([["npm", "install"]], []))
-        self.assertIn("no [project.scripts]", notes[0])
+        # npm reports a broken package.json itself, pyproject.toml is ours to check.
+        self.assertEqual((steps, notes), ([["npm", "install"]], []))
+        self.assertIn("pyproject.toml cannot be read", problems[0])
+
+    def test_install_stops_at_broken_pyproject(self) -> None:
+        for content in (b"[broken", b'name = "\xff"'):  # not TOML, not UTF-8
+            p = self.project({"pls.yml": "tasks: {}\n", "package.json": "{}"})
+            with open(os.path.join(p.dir, "pyproject.toml"), "wb") as f:
+                f.write(content)
+            r = p.pls("install", "-n")
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertIn("pyproject.toml cannot be read, fix it first: ", r.stderr)
+            self.assertNotIn("$ npm", r.stderr)  # nothing runs
+            self.assertNotIn("Traceback", r.stderr)
 
     def test_install_nothing_or_missing_program(self) -> None:
         p = self.project({"pls.yml": "tasks: {}\n"})
@@ -629,6 +641,14 @@ class BuiltinTest(unittest.TestCase):
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_without_git(self) -> None:
+        p = Project({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0 – First\n"})
+        self.addCleanup(p.close)
+        r = p.pls("release", PATH=p.dir)  # git cannot be found
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("pls release: git not found; install it", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
     def test_parse_changelog(self) -> None:
         from pls_run.release import ReleaseError, parse_changelog
 

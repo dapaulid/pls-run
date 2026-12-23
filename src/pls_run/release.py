@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 from dataclasses import dataclass  # fine here: this module loads only for `pls release`
 
+from . import git
 from .config import BUILTIN, Config
 from .ui import BOLD, DIM, GREEN, RED, Ui, interactive
 
@@ -102,13 +102,13 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
     message = section.heading + (f"\n\n{section.body}" if section.body else "")
     # Not captured: git may ask for a GPG passphrase or credentials. --quiet
     # drops progress and the list of refs, but errors and questions still show.
-    if _git_live(config, "tag", "-a", section.tag, "-m", message) != 0:
+    if git.run_live(config.root, "tag", "-a", section.tag, "-m", message) != 0:
         ui.line(ui.paint(f"pls release: could not create tag {section.tag}", RED))
         return 1
     # Not as status line: a question or error of git would land on top of it.
     ui.line(f"pushing {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
-    push = _git_live(
-        config,
+    push = git.run_live(
+        config.root,
         "push",
         "--quiet",
         "--atomic",
@@ -118,7 +118,7 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
         f"{MAIN}:refs/heads/{RELEASE_BRANCH}",
     )
     if push != 0:
-        _git(config, "tag", "-d", section.tag)  # so that a second try starts clean
+        git.run(config.root, "tag", "-d", section.tag)  # so that a second try starts clean
         ui.line(
             ui.paint(
                 f"pls release: push failed, nothing changed on {REMOTE} "
@@ -163,17 +163,20 @@ def _prepare(config: Config, ui: Ui) -> Section:
     if _git_out(config, "status", "--porcelain"):
         raise ReleaseError("uncommitted changes; commit or stash them first")
     passed("clean")
-    if _git(config, "fetch", "--quiet", REMOTE).returncode != 0:
+    if git.run(config.root, "fetch", "--quiet", REMOTE).returncode != 0:
         raise ReleaseError(f"git fetch {REMOTE} failed")
     head = _git_out(config, "rev-parse", "HEAD")
     remote_main = _git_out(config, "rev-parse", f"{REMOTE}/{MAIN}", allow_fail=True)
     if (
         remote_main
-        and _git(config, "merge-base", "--is-ancestor", remote_main, head).returncode != 0
+        and git.run(config.root, "merge-base", "--is-ancestor", remote_main, head).returncode != 0
     ):
         raise ReleaseError(f"{REMOTE}/{MAIN} has commits you don't have; pull first")
     passed(f"up to date with {REMOTE}")
-    if _git(config, "rev-parse", "-q", "--verify", f"refs/tags/{section.tag}").returncode == 0:
+    if (
+        git.run(config.root, "rev-parse", "-q", "--verify", f"refs/tags/{section.tag}").returncode
+        == 0
+    ):
         raise ReleaseError(
             f"tag {section.tag} exists already; add a new version section to {CHANGELOG}"
         )
@@ -185,7 +188,8 @@ def _prepare(config: Config, ui: Ui) -> Section:
     remote_release = _git_out(config, "rev-parse", f"{REMOTE}/{RELEASE_BRANCH}", allow_fail=True)
     if (
         remote_release
-        and _git(config, "merge-base", "--is-ancestor", remote_release, head).returncode != 0
+        and git.run(config.root, "merge-base", "--is-ancestor", remote_release, head).returncode
+        != 0
     ):
         raise ReleaseError(
             f"{REMOTE}/{RELEASE_BRANCH} is not an ancestor of {MAIN}; it can only move "
@@ -208,26 +212,12 @@ def _confirm(ui: Ui, question: str) -> bool:
         return False
 
 
-def _git(config: Config, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["git", *args],
-        cwd=config.root,
-        check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-
-
 def _git_out(config: Config, *args: str, allow_fail: bool = False) -> str:
-    r = _git(config, *args)
+    r = git.run(config.root, *args)
+    if r.returncode == git.NOT_FOUND:
+        raise ReleaseError(r.stderr)  # never allowed: nothing works without git
     if r.returncode != 0:
         if allow_fail:
             return ""
         raise ReleaseError(f"git {' '.join(args)} failed: {r.stderr.strip()}")
     return r.stdout.strip()
-
-
-def _git_live(config: Config, *args: str) -> int:
-    return subprocess.run(["git", *args], cwd=config.root, check=False).returncode

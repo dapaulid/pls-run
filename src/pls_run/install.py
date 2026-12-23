@@ -89,8 +89,12 @@ def plan(root: str) -> tuple[list[list[str]], list[str], list[str]]:
 
     pyproject = os.path.join(root, "pyproject.toml")
     if os.path.isfile(pyproject):
-        project = _project(pyproject)
         uv = ["uv", "tool", "install", "--editable", "."]
+        try:
+            project = _project(pyproject)
+        except (OSError, ValueError) as e:  # ValueError: not TOML, or not UTF-8
+            problems.append(f"pyproject.toml cannot be read, fix it first: {e}")
+            return steps, notes, problems
         if not project.get("scripts"):
             notes.append(
                 "pyproject.toml has no [project.scripts], so there is no command to "
@@ -108,12 +112,9 @@ def plan(root: str) -> tuple[list[list[str]], list[str], list[str]]:
 
 
 def _project(path: str) -> dict:
-    """The [project] table of pyproject.toml, or {} if it cannot be read."""
-    try:
-        with open(path, "rb") as f:
-            project = tomllib.load(f).get("project", {})
-    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
-        return {}
+    """The [project] table of pyproject.toml, {} if it has none."""
+    with open(path, "rb") as f:
+        project = tomllib.load(f).get("project", {})
     return project if isinstance(project, dict) else {}
 
 
