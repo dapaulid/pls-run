@@ -4,18 +4,22 @@ tasks:
     run: |
       uv run ruff check --fix .
       uv run ruff format .
+    sources: [src/**, tests/**, pyproject.toml, uv.lock, '**/*.md']  # as for lint
 
   lint:
     desc: format and lint rules, changes nothing
     run: |
       uv run ruff format --check .
       uv run ruff check .
+    # ruff also formats the Python examples in Markdown
+    sources: [src/**, tests/**, pyproject.toml, uv.lock, '**/*.md']
 
   typecheck:
     desc: types, for Windows and Linux
     run: |
       uv run ty check --python-platform win32
       uv run ty check --python-platform linux
+    sources: [src/**, tests/**, pyproject.toml, uv.lock]
 
   test:
     desc: all tests, in parallel (about 7 s)
