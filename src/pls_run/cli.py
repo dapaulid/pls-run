@@ -12,7 +12,7 @@ import sys
 from . import __version__
 from .config import BUILTIN, FILENAME, Config, ConfigError, find, load, suggest
 from .runner import Runner
-from .ui import BOLD, CYAN, DIM, RED, Ui, utf8_when_piped
+from .ui import BOLD, CYAN, DIM, Ui, utf8_when_piped
 
 USAGE = f"""usage: pls [options] [task [args...]]
 
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             print(USAGE, end="")
             return 0
         else:
-            ui.line(ui.paint(f"pls: unknown option {opt}", RED) + " (see pls -h)")
+            ui.error(f"pls: unknown option {opt}", hint=" (see pls -h)")
             return 2
         i += 1
     task_name = argv[i] if i < len(argv) else None
@@ -65,9 +65,8 @@ def main(argv: list[str] | None = None) -> int:
             from . import init  # lazy: only needed here
 
             return init.run(os.getcwd(), ui, args, found=None)
-        ui.line(
-            ui.paint(f"pls: no {FILENAME} here or in any parent directory", RED)
-            + " (pls init creates one)"
+        ui.error(
+            f"pls: no {FILENAME} here or in any parent directory", hint=" (pls init creates one)"
         )
         return 2
     try:
@@ -76,15 +75,14 @@ def main(argv: list[str] | None = None) -> int:
             show_list(config, path)
             return 0
         if task_name not in config.tasks:
-            ui.line(
-                ui.paint(f"pls: no task '{task_name}'", RED)
-                + suggest(task_name, config.tasks)
-                + " (pls lists all)"
+            ui.error(
+                f"pls: no task '{task_name}'",
+                hint=suggest(task_name, config.tasks) + " (pls lists all)",
             )
             return 2
         return Runner(config, ui, verbose=verbose, force=force).run(task_name, args)
     except ConfigError as e:
-        ui.line(ui.paint(f"pls: {e}", RED))
+        ui.error(f"pls: {e}")
         return 2
 
 

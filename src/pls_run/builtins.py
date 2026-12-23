@@ -17,7 +17,7 @@ from collections.abc import Callable
 from . import git
 from .config import BUILTIN, CONFIG_CACHE, FILENAME, Config, Task
 from .state import STATE_DIR
-from .ui import BOLD, CYAN, DIM, RED, YELLOW, Ui, interactive
+from .ui import BOLD, CYAN, DIM, YELLOW, Ui, interactive
 
 BUILD_DIR = "build"
 
@@ -85,25 +85,21 @@ def timings(config: Config, ui: Ui, args: list[str]) -> int:
             else:
                 raise ValueError
         except (ValueError, IndexError):
-            ui.line(ui.paint(f"pls timings: unexpected {arg} ({usage})", RED))
+            ui.error(f"pls timings: unexpected {arg} ({usage})")
             return 2
     if resetting:
         if limit is not None or min_seconds is not None:
             # "--reset --min 5" could mean "only the slow ones"; better refuse
             # than forget more than meant.
-            ui.line(ui.paint(f"pls timings: --reset takes only a task name ({usage})", RED))
+            ui.error(f"pls timings: --reset takes only a task name ({usage})")
             return 2
         try:
             gone = reset(config.root, prefix)
         except OSError as e:
-            ui.line(ui.paint(f"pls timings: could not write: {e}", RED))
+            ui.error(f"pls timings: could not write: {e}")
             return 1
         if not gone:
-            ui.line(
-                ui.paint(
-                    "nothing to reset" + (f" (no task starts with {prefix})" if prefix else ""), DIM
-                )
-            )
+            ui.note("nothing to reset" + (f" (no task starts with {prefix})" if prefix else ""))
         elif prefix:
             ui.line(f"reset timings of {len(gone)} task(s): {', '.join(gone)}")
         else:
@@ -123,7 +119,7 @@ def timings(config: Config, ui: Ui, args: list[str]) -> int:
     if not rows and not below:
         notes.append("no timings yet: they are kept after each successful run")
     for note in notes:
-        ui.line(ui.paint(f"({note})", DIM))
+        ui.note(f"({note})")
     return 0
 
 
@@ -185,11 +181,11 @@ def _timings_table(ui: Ui, rows: list[tuple[float, list[str]]]) -> None:
 
 def clean(config: Config, ui: Ui, args: list[str]) -> int:
     if args:
-        ui.line(ui.paint(f"pls clean: takes no arguments (got {' '.join(args)})", RED))
+        ui.error(f"pls clean: takes no arguments (got {' '.join(args)})")
         return 2
     path = os.path.join(config.root, BUILD_DIR)
     if not os.path.isdir(path):
-        ui.line(ui.paint(f"nothing to clean ({BUILD_DIR}/ does not exist)", DIM))
+        ui.note(f"nothing to clean ({BUILD_DIR}/ does not exist)")
         return 0
     _remove_tree(path)
     ui.line(f"removed {BUILD_DIR}/")
@@ -205,11 +201,11 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
         if arg in ("-y", "--yes"):
             yes = True
         else:
-            ui.line(ui.paint(f"pls clean-all: unknown argument {arg} (only -y)", RED))
+            ui.error(f"pls clean-all: unknown argument {arg} (only -y)")
             return 2
     preview = git.run(config.root, "clean", "-ndX")
     if preview.returncode != 0:
-        ui.line(ui.paint("pls clean-all: " + (preview.stderr.strip() or "git failed"), RED))
+        ui.error("pls clean-all: " + (preview.stderr.strip() or "git failed"))
         return preview.returncode
     paths = [
         line.removeprefix("Would remove ").strip()
@@ -226,14 +222,14 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
     if _has_state(state):
         paths.append(f"{STATE_DIR}/")
     if not paths:
-        ui.line(ui.paint("nothing to remove (no ignored files)", DIM))
+        ui.note("nothing to remove (no ignored files)")
         return 0
     ui.line(ui.paint(f"This removes {len(paths)} ignored path(s):", YELLOW, BOLD))
     for p in paths:
         ui.line(f"  {p}")
     if not yes:
         if not interactive():
-            ui.line(ui.paint("not asking without a terminal; run with -y to remove them", RED))
+            ui.error("not asking without a terminal; run with -y to remove them")
             return 1
         ui.out.write("Remove them? [y/N] ")
         ui.out.flush()
@@ -246,7 +242,7 @@ def clean_all(config: Config, ui: Ui, args: list[str]) -> int:
             return 1
     done = git.run(config.root, "clean", "-fdX")
     if done.returncode != 0:
-        ui.line(ui.paint("pls clean-all: " + (done.stderr.strip() or "git failed"), RED))
+        ui.error("pls clean-all: " + (done.stderr.strip() or "git failed"))
         return done.returncode
     _remove_tree(state)
     ui.line(f"removed {len(paths)} path(s)")

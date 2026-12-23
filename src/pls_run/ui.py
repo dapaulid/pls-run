@@ -13,7 +13,10 @@ TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
 if TYPE_CHECKING:
     from typing import TextIO
 
-GREEN, RED, YELLOW, CYAN, DIM, BOLD, RESET = "32", "31", "33", "36", "2", "1", "0"
+CSI = "\033["  # starts every escape sequence for the terminal
+# Colors and styles for Ui.paint. For messages use Ui.error, warning and note.
+GREEN, RED, YELLOW, CYAN, DIM, BOLD = "32", "31", "33", "36", "2", "1"
+RESET = CSI + "0m"
 BAR_WIDTH = 20
 
 # The cursor waits at the start of the status line, not at its end. When the
@@ -21,10 +24,10 @@ BAR_WIDTH = 20
 # stays at its start, and erasing from there to the end of the screen gets them
 # all. No arithmetic with the width: while the user drags the window edge, the
 # width we read is already out of date (docs/decisions.md).
-ERASE_STATUS = "\r\033[J"
+ERASE_STATUS = f"\r{CSI}J"
 # For the same reason a status line that is too long after all must be cut by
 # the terminal, not continued on a second row.
-NO_WRAP, WRAP = "\033[?7l", "\033[?7h"
+NO_WRAP, WRAP = f"{CSI}?7l", f"{CSI}?7h"
 
 
 def clip(text: str, width: int) -> str:
@@ -34,11 +37,11 @@ def clip(text: str, width: int) -> str:
     pieces = []  # (is_code, text)
     i = 0
     while i < len(text):
-        if text.startswith("\033[", i):
+        if text.startswith(CSI, i):
             end = text.find("m", i) + 1 or len(text)
             pieces.append((True, text[i:end]))
         else:
-            end = text.find("\033[", i)
+            end = text.find(CSI, i)
             end = len(text) if end < 0 else end
             pieces.append((False, text[i:end]))
         i = end
@@ -50,7 +53,7 @@ def clip(text: str, width: int) -> str:
             t = t[:room]
             room -= len(t)
         out.append(t)
-    return "".join(out) + "…" + ("\033[0m" if "\033[" in text else "")
+    return "".join(out) + "…" + (RESET if CSI in text else "")
 
 
 def _enable_windows_ansi(stream: TextIO) -> bool:
@@ -142,17 +145,31 @@ class Ui:
     def paint(self, text: str, *codes: str) -> str:
         if not self.color or not codes:
             return text
-        return f"\033[{';'.join(codes)}m{text}\033[0m"
+        return f"{CSI}{';'.join(codes)}m{text}{RESET}"
 
     def line(self, text: str = "") -> None:
         self.clear_status()
         self._write(text + "\n")
 
+    # Messages: callers say what it is, how it looks is decided only here.
+
+    def error(self, text: str, hint: str = "") -> None:
+        """Something went wrong. `hint` says what to do, in the normal color."""
+        self.line(self.paint(text, RED) + hint)
+
+    def warning(self, text: str) -> None:
+        """It goes on, but the user should know."""
+        self.line(self.paint(text, YELLOW))
+
+    def note(self, text: str) -> None:
+        """Good to know, nothing to do."""
+        self.line(self.paint(text, DIM))
+
     def _write(self, text: str) -> None:
         # Child processes share our console and may switch ANSI processing
         # off again when they exit (git does in cmd.exe). So on a Windows
         # console we switch it on before every write; that costs microseconds.
-        if os.name == "nt" and self.tty and "\033[" in text:
+        if os.name == "nt" and self.tty and CSI in text:
             _enable_windows_ansi(self.out)
         self.out.write(text)
         self.out.flush()
@@ -183,7 +200,7 @@ class Ui:
             return
         with self._lock:
             self.clear_status()
-            if os.name == "nt" and "\033[" in text:
+            if os.name == "nt" and CSI in text:
                 _enable_windows_ansi(sys.stdout)  # the child may have switched it off
             sys.stdout.write(text)
             sys.stdout.flush()

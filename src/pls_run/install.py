@@ -23,7 +23,7 @@ import sys
 import tomllib
 
 from .config import Config
-from .ui import BOLD, DIM, RED, YELLOW, Ui
+from .ui import BOLD, Ui
 
 INTERRUPTED = 130
 
@@ -40,24 +40,24 @@ def install(config: Config, ui: Ui, args: list[str]) -> int:
         if arg in ("-n", "--dry-run"):
             dry = True
         else:
-            ui.line(ui.paint(f"pls install: unknown argument {arg} (only -n)", RED))
+            ui.error(f"pls install: unknown argument {arg} (only -n)")
             return 2
     steps, notes, problems = plan(config.root)
     for note in notes:
-        ui.line(ui.paint(note, YELLOW))
+        ui.warning(note)
     if problems:
         for problem in problems:
-            ui.line(ui.paint(problem, RED))
+            ui.error(problem)
         return 1
     if not steps and not notes:
-        ui.line(ui.paint("nothing to install (no package.json or pyproject.toml)", DIM))
+        ui.note("nothing to install (no package.json or pyproject.toml)")
     for argv in steps:
         ui.line(ui.paint("$ " + " ".join(argv), BOLD))
         if dry:
             continue
         exe = shutil.which(argv[0])  # finds npm.cmd on Windows
         if exe is None:
-            ui.line(ui.paint(f"pls install: {argv[0]} not found; {HINTS[argv[0]]}", RED))
+            ui.error(f"pls install: {argv[0]} not found; {HINTS[argv[0]]}")
             return 127
         try:
             # Live, with the console's stdin: installs take a while and may ask.

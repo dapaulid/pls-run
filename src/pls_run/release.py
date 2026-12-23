@@ -18,7 +18,7 @@ from dataclasses import dataclass  # fine here: this module loads only for `pls 
 
 from . import git
 from .config import BUILTIN, Config
-from .ui import BOLD, DIM, GREEN, RED, Ui, interactive
+from .ui import BOLD, DIM, GREEN, Ui, interactive
 
 CHANGELOG = "CHANGELOG.md"
 MAIN = "main"
@@ -76,14 +76,12 @@ def version_key(version: str) -> tuple[int, ...]:
 
 def release(config: Config, ui: Ui, args: list[str]) -> int:
     if args:
-        ui.line(
-            ui.paint(f"pls release: takes no arguments (the version comes from {CHANGELOG})", RED)
-        )
+        ui.error(f"pls release: takes no arguments (the version comes from {CHANGELOG})")
         return 2
     try:
         section = _prepare(config, ui)
     except ReleaseError as e:
-        ui.line(ui.paint(f"pls release: {e}", RED))
+        ui.error(f"pls release: {e}")
         return 1
 
     if "check" in config.tasks and config.tasks["check"].origin != BUILTIN:
@@ -91,7 +89,7 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
 
         code = Runner(config, ui).run("check", [])
         if code != 0:
-            ui.line(ui.paint("pls release: check failed, nothing tagged or pushed", RED))
+            ui.error("pls release: check failed, nothing tagged or pushed")
             return code
 
     question = f"Tag {section.tag} and push {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}?"
@@ -103,7 +101,7 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
     # Not captured: git may ask for a GPG passphrase or credentials. --quiet
     # drops progress and the list of refs, but errors and questions still show.
     if git.run_live(config.root, "tag", "-a", section.tag, "-m", message) != 0:
-        ui.line(ui.paint(f"pls release: could not create tag {section.tag}", RED))
+        ui.error(f"pls release: could not create tag {section.tag}")
         return 1
     # Not as status line: a question or error of git would land on top of it.
     ui.line(f"pushing {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
@@ -119,12 +117,9 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
     )
     if push != 0:
         git.run(config.root, "tag", "-d", section.tag)  # so that a second try starts clean
-        ui.line(
-            ui.paint(
-                f"pls release: push failed, nothing changed on {REMOTE} "
-                f"(local tag {section.tag} removed again)",
-                RED,
-            )
+        ui.error(
+            f"pls release: push failed, nothing changed on {REMOTE} "
+            f"(local tag {section.tag} removed again)"
         )
         return push
     ui.line(f"pushed {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}")
@@ -202,7 +197,7 @@ def _prepare(config: Config, ui: Ui) -> Section:
 
 def _confirm(ui: Ui, question: str) -> bool:
     if not interactive():
-        ui.line(ui.paint("pls release only runs from a terminal, where a person can answer", RED))
+        ui.error("pls release only runs from a terminal, where a person can answer")
         return False
     ui.out.write(f"{question} [y/N] ")
     ui.out.flush()

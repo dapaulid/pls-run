@@ -12,7 +12,7 @@ import json
 import os
 
 from .config import FILENAME, ConfigError, load
-from .ui import DIM, GREEN, RED, YELLOW, Ui
+from .ui import DIM, GREEN, Ui
 
 HEADER = """\
 # Tasks for pls: `pls` lists them, `pls TASK [ARGS...]` runs one.
@@ -41,21 +41,17 @@ NPM_LIFECYCLE = {
 def run(cwd: str, ui: Ui, args: list[str], found: str | None) -> int:
     """found: the pls.yml that covers cwd already (here or in a parent)."""
     if args:
-        ui.line(ui.paint("pls init: takes no arguments", RED))
+        ui.error("pls init: takes no arguments")
         return 2
     path = os.path.join(cwd, FILENAME)
     if os.path.exists(path):
-        ui.line(ui.paint(f"pls init: {FILENAME} exists already, nothing changed", RED))
+        ui.error(f"pls init: {FILENAME} exists already, nothing changed")
         return 1
     if found:
         # Probably wanted (why else type pls init here), but worth a word:
         # from now on this directory no longer uses the one above.
         rel = os.path.relpath(found, cwd).replace(os.sep, "/")
-        ui.line(
-            ui.paint(
-                f"note: {rel} covered this directory so far; the new one takes over here", YELLOW
-            )
-        )
+        ui.warning(f"note: {rel} covered this directory so far; the new one takes over here")
 
     tasks = detect(cwd)
     text = HEADER + "".join(_task_text(t) for t in tasks)
@@ -65,7 +61,7 @@ def run(cwd: str, ui: Ui, args: list[str], found: str | None) -> int:
         load(path)  # what we write must load; a failure here is a bug in pls
     except ConfigError as e:
         os.remove(path)
-        ui.line(ui.paint(f"pls init: bug, the new {FILENAME} does not load ({e}); removed it", RED))
+        ui.error(f"pls init: bug, the new {FILENAME} does not load ({e}); removed it")
         return 1
     names = ", ".join(t["name"] for t in tasks)
     ui.line(ui.paint(f"created {FILENAME}", GREEN) + f" with tasks: {names}")

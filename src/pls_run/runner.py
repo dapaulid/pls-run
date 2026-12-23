@@ -284,7 +284,7 @@ class Runner:
             message = f"command not found: {commands.split(line)[0]}\n".encode()
             log.write(message)
             if mode != "on-error":  # on-error shows it with the failure output
-                self.ui.line(self.ui.paint(message.decode().rstrip(), RED))
+                self.ui.error(message.decode().rstrip())
             return 127, message
         root = self.config.root
         if mode == "live":
