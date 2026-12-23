@@ -166,12 +166,16 @@ class PlsTest(unittest.TestCase):
             self.skipTest("needs a pseudo terminal (pty)")
         import pty
 
-        p = self.project("""
-            tasks:
-              show:
-                output: stream
-                run: 'PY -c "import os; print(''colors'', os.environ.get(''FORCE_COLOR'')); print(''äö'', end='''')"'
-            """)
+        p = self.project(
+            {
+                "pls.yml": "tasks: { show: { output: stream, run: 'PY show.py' } }\n",
+                "show.py": """
+                    import os
+                    print("colors", os.environ.get("FORCE_COLOR"))
+                    print("äö", end="")
+                    """,
+            }
+        )
         env = dict(os.environ, PYTHONPATH=SRC)
         env.pop("FORCE_COLOR", None)
         env.pop("NO_COLOR", None)
@@ -498,8 +502,12 @@ class BuiltinTest(unittest.TestCase):
     def test_init_finds_npm_scripts_and_python_tests(self) -> None:
         p = self.project(
             {
-                "package.json": """{"scripts": {"build": "node b.mjs", "pretest": "x", "test": "vitest",
-                                            "postinstall": "y", "build:prod": "node b.mjs --prod's"}}""",
+                "package.json": """
+                    {"scripts": {
+                        "build": "node b.mjs", "pretest": "x", "test": "vitest",
+                        "postinstall": "y", "build:prod": "node b.mjs --prod's"
+                    }}
+                    """,
                 "tests/test_a.py": "",
             }
         )
@@ -572,7 +580,13 @@ class BuiltinTest(unittest.TestCase):
         p = self.project(
             {
                 "pls.yml": "tasks: {}\n",
-                "pyproject.toml": f'[project]\nname = "{name}"\n\n[project.scripts]\nx = "x:main"\n',
+                "pyproject.toml": f"""
+                    [project]
+                    name = "{name}"
+
+                    [project.scripts]
+                    x = "x:main"
+                    """,
             }
         )
         r = p.pls("install")
@@ -1293,7 +1307,8 @@ class TimingsTest(unittest.TestCase):
         # Slowest median first: 20 s, then test (12 s, though one run took 50).
         self.assertRegex(
             lines[2],
-            r"^simulate --stats 100 │ 20\.0 s  ━{20}  20\.0 s  20\.0 s +1  \d{4}-\d\d-\d\d \d\d:\d\d$",
+            r"^simulate --stats 100 │ 20\.0 s  ━{20}  20\.0 s  20\.0 s +1  "
+            r"\d{4}-\d\d-\d\d \d\d:\d\d$",
         )
         self.assertRegex(lines[3], r"^test +│ 12\.0 s  ━{12}─{8}  10\.0 s  50\.0 s +3  ")
         self.assertRegex(lines[4], r"^typecheck +│  2\.0 s  ━━─{18} ")

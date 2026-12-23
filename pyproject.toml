@@ -56,5 +56,6 @@ line-length = 100
 cache-dir = "build/.cache/ruff"
 
 [tool.ruff.lint]
-# On top of the default rules: import order, and annotations everywhere.
-extend-select = ["ANN", "I"]
+# On top of the default rules: import order, annotations everywhere, and line
+# length, since the formatter does not break long strings and comments.
+extend-select = ["ANN", "E501", "I"]

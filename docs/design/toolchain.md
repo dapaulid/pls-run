@@ -11,7 +11,7 @@ Change code without fear that something breaks or the quality drops. Before this
 | Task | Tool |
 |---|---|
 | Environment, versions | uv, `uv.lock` committed |
-| Format, lint | ruff: default rules plus `I` (import order) and `ANN` (annotations required) |
+| Format, lint | ruff: default rules plus `I` (import order), `ANN` (annotations required) and `E501` (line length: the formatter leaves long strings and comments alone) |
 | Typecheck | ty, once for Windows and once for Linux |
 | Test | pytest with pytest-xdist; the unittest tests stay as they are |
 | Coverage | coverage.py through pytest-cov |
