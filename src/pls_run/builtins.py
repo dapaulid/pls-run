@@ -51,6 +51,12 @@ def builtin_tasks() -> list[Task]:
             "(editable; -n: only show)",
         ),
         Task(
+            name="push",
+            origin=BUILTIN,
+            action=_push,
+            desc="git push, then wait for the GitHub Actions and show the result",
+        ),
+        Task(
             name="ci",
             origin=BUILTIN,
             action=_ci,
@@ -218,6 +224,12 @@ def _init(config: Config, ui: Ui, args: list[str]) -> int:
     from . import init  # lazy: only needed here
 
     return init.run(os.getcwd(), ui, args, found=config.path)
+
+
+def _push(config: Config, ui: Ui, args: list[str]) -> int:
+    from .push import push  # lazy: only needed when pushing
+
+    return push(config, ui, args)
 
 
 def _ci(config: Config, ui: Ui, args: list[str]) -> int:

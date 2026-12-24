@@ -2,7 +2,8 @@
 
 Asks GitHub's public API without logging in, so it needs no token and no other
 tool, but works only for public repositories, and not for logs. Why not `gh`:
-docs/decisions.md. `pls release` uses is_green() before it tags.
+docs/decisions.md. `pls push` waits the same way, `pls release` asks is_green()
+before it tags.
 """
 
 from __future__ import annotations
@@ -88,16 +89,25 @@ def ci(config: Config, ui: Ui, args: list[str]) -> int:
         ui.error(f"pls ci: takes no arguments (got {' '.join(args)})")
         return 2
     try:
-        commit = _find_commit(config.root)
-        if commit is None:
+        passed = wait_and_show(config.root, ui)
+        if passed is None:
             raise CiError("no GitHub workflows here (.github/workflows/, remote origin on GitHub)")
-        runs = _wait(ui, commit)
-        jobs = [(run, job) for run in runs for job in _fetch_jobs(commit, run)]
     except CiError as e:
         ui.error(f"pls ci: {e}")
         return 1
+    return 0 if passed else 1
+
+
+def wait_and_show(root: str, ui: Ui) -> bool | None:
+    """Waits for all runs of the current commit and lists their jobs. Have they
+    passed? None if the project has no CI on GitHub."""
+    commit = _find_commit(root)
+    if commit is None:
+        return None
+    runs = _wait(ui, commit)
+    jobs = [(run, job) for run in runs for job in _fetch_jobs(commit, run)]
     _show_jobs(ui, jobs, several_runs=len(runs) > 1)
-    return 0 if all(run.passed for run in runs) else 1
+    return all(run.passed for run in runs)
 
 
 def is_green(root: str) -> bool:
@@ -148,7 +158,7 @@ def _wait(ui: Ui, commit: Commit) -> list[Run]:
         if runs and all(run.done for run in runs):
             return runs
         if not runs and waited_s > APPEAR_TIMEOUT_S:
-            raise CiError(f"GitHub has no run for commit {commit.sha[:7]}")
+            raise CiUnknownError(f"GitHub has no run for commit {commit.sha[:7]}")
         text = ", ".join(f"{run.name}: {run.status.replace('_', ' ')}" for run in runs)
         poll_s = POLL_S if runs else APPEAR_POLL_S
         _sleep(ui, start, poll_s, text or "waiting for GitHub to start")
