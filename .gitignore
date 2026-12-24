@@ -1,5 +1,5 @@
-__pycache__/
-*.egg-info/
+# Not here on purpose: __pycache__ and egg-info. They belong nowhere in this
+# repo; if git shows them, the setup is wrong (docs/design/toolchain.md).
 build/
 dist/
 .venv/
