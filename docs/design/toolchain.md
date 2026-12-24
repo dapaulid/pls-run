@@ -111,5 +111,6 @@ One commit each, `pls check` green after every one. CI comes before the large ch
 
 ## Settings
 
+* Nothing generated in `src/` and `tests/` (Dani, 24.12.2026). Built with `hatchling`, because `setuptools` writes an `egg-info` folder next to the package. The `__pycache__` folders can only be moved per computer, with the environment variable `PYTHONPYCACHEPREFIX`; tried in a copy: with both, the folders stay clean. Rejected: setting the variable in `pls`, it would reach only the commands that pls starts.
 * Line length 100 (Dani, 22.12.2026). The code is written for about that width: 108 lines are longer than 88, 32 longer than 100, 1 longer than 120.
 * Coverage minimum 90 %, goal about 95 % (Dani, 22.12.2026), with branches. The reserve matters: right at the minimum the next small change turns CI red, and tests get written for the number. Not worth testing: the Windows console calls in `ui/terminal.py`, only our own mocks would be tested. Linux is about half a point lower than Windows, some code runs only on one of the two.

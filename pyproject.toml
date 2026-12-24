@@ -1,6 +1,7 @@
 [build-system]
-requires = ["setuptools>=64"]
-build-backend = "setuptools.build_meta"
+# Not setuptools: it writes an egg-info folder into src/ (docs/design/toolchain.md).
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "pls-run"
@@ -26,11 +27,11 @@ dev = [
     "types-PyYAML>=6",
 ]
 
-[tool.setuptools.dynamic]
-version = { attr = "pls_run.__version__" }
+[tool.hatch.version]
+path = "src/pls_run/__init__.py"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/pls_run"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
