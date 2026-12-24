@@ -63,7 +63,9 @@ Tests:
 
 | File | What |
 |---|---|
-| `tests/test_pls.py` | end-to-end tests: temp project, runs `python -m pls_run` |
+| `tests/project.py` | `Project`: a temp folder with a `pls.yml`, runs `python -m pls_run` in it |
+| `tests/conftest.py` | same colors in GitHub Actions as on our machines |
+| `tests/test_<topic>.py` | mostly end-to-end tests; `test_run.py` for running tasks, `test_builtins.py` for the small built-in tasks, the others are named after their module |
 
 ## Rules
 
