@@ -189,6 +189,15 @@ Details: one `git push --atomic origin main v2.1 main:refs/heads/release`, so ei
 
 Enter means yes at the question before the tag (Dani, 24.12.2026: he trusts the workflow by now, and all checks have passed at that point). Ctrl+C, no input or a typo still mean no. `clean-all` keeps no as default: it deletes files that git cannot bring back.
 
+The CI must be green (24.12.2026): `release` stops when it failed, still runs, or the commit is not pushed. Without an answer from GitHub (no network, private repository, no run for this commit) it warns, and Enter no longer means yes: refusing would block a release for a reason that may have nothing to do with the code.
+
+## ci
+
+Dani's wish (24.12.2026): see the CI result without opening the browser. `pls ci` waits for all runs of the current commit and lists their jobs.
+
+* **GitHub's public API without a login**, with `urllib`. No token to store, nothing to install, works on every machine. The price: only public repositories, no logs (hence the link), and 60 requests per hour, so it asks every 15 s.
+* Rejected: GitHub's own `gh run watch`. It can show logs and private repositories, but must be installed and logged in on every machine, and `release` could not count on it. Can be added when we miss the logs.
+
 ## install
 
 Dani's goal (20.12.2026): after `pls install` all dependencies are there, and if the project offers a command line tool, it works in every console and always runs the current code, so it can be tried anywhere. Two steps, detected from files every project has anyway:

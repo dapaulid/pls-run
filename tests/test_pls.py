@@ -722,7 +722,8 @@ class ReleaseTest(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "-m", message)
 
-    def release(self, answer: bool = True) -> tuple[int, str]:
+    def release(self, answer: bool | None = True) -> tuple[int, str]:
+        """`answer` to the question, None: really ask."""
         import contextlib
         import io
         from unittest import mock
@@ -734,7 +735,8 @@ class ReleaseTest(unittest.TestCase):
         config = load(os.path.join(self.work, "pls.yml"))
         # In the project, as always when pls runs: it shows paths relative to the
         # current directory, which fails on Windows if that is on another drive.
-        with contextlib.chdir(self.work), mock.patch.object(rel, "_confirm", return_value=answer):
+        confirm = rel._confirm if answer is None else mock.Mock(return_value=answer)
+        with contextlib.chdir(self.work), mock.patch.object(rel, "_confirm", confirm):
             code = rel.release(config, Ui(out), [])
         return code, out.getvalue()
 
@@ -847,6 +849,38 @@ class ReleaseTest(unittest.TestCase):
         self.git("checkout", "-q", "main")
         self.assert_refused("origin/release is not an ancestor of main")
 
+    def test_ci_must_be_green(self) -> None:
+        from unittest import mock
+
+        from pls_run import ci
+        from pls_run import release as rel
+
+        self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0 – First\n"})
+        self.git("push", "-q", "origin", "main")
+        for error in (ci.CiError("CI failed (Check)"), ci.CiError("CI is still running")):
+            with mock.patch.object(ci, "is_green", side_effect=error):
+                code, out = self.release()
+            self.assertEqual(code, 1)
+            self.assertIn(f"pls release: {error}", out)
+            self.assertEqual(self.git("tag", "-l"), "")
+
+        # Not knowing does not stop a release, but then Enter alone is a no.
+        for result, enter_means_yes in [
+            (ci.CiUnknownError("cannot reach GitHub: down"), False),
+            ([True], True),
+            ([False], True),  # no CI at all
+        ]:
+            with (
+                self.subTest(result=result),
+                mock.patch.object(ci, "is_green", side_effect=result),
+                mock.patch.object(rel.Ui, "confirm", return_value=False) as confirm,
+                mock.patch.object(rel, "interactive", return_value=True),
+            ):
+                out = self.release(answer=None)[1]
+                self.assertEqual(confirm.call_args.args[1], enter_means_yes)
+                self.assertEqual("could not check the CI: cannot reach" in out, not enter_means_yes)
+                self.assertEqual("CI ✓" in out.replace("OK", "✓"), result == [True])
+
     def test_yes_or_enter_releases(self) -> None:
         import io
         from unittest import mock
@@ -868,7 +902,7 @@ class ReleaseTest(unittest.TestCase):
                 mock.patch.object(rel, "interactive", return_value=True),
                 mock.patch("builtins.input", side_effect=[answer]),
             ):
-                self.assertIs(rel._confirm(Ui(io.StringIO()), "Tag?"), expected, answer)
+                self.assertIs(rel._confirm(Ui(io.StringIO()), "Tag?", True), expected, answer)
 
     def test_refuses_without_terminal(self) -> None:
         self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0\n"})
@@ -886,6 +920,161 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("only runs from a terminal", r.stderr)
         self.assertEqual(self.git("tag"), "")
+
+
+class CiTest(unittest.TestCase):
+    """pls ci, with recorded answers instead of GitHub."""
+
+    def setUp(self) -> None:
+        self.p = Project({"pls.yml": "tasks: {}\n", ".github/workflows/check.yml": "name: Check\n"})
+        self.addCleanup(self.p.close)
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "git@github.com:someone/project.git")
+        self.git("add", "-A")
+        who = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
+        self.git(*who, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "first")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.p.dir, check=True)
+
+    def pushed(self) -> None:
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+    @staticmethod
+    def run_of(status: str, conclusion: str | None = None, name: str = "Check") -> dict:
+        return {"id": 7, "name": name, "status": status, "conclusion": conclusion}
+
+    @staticmethod
+    def job(name: str, conclusion: str, step: str | None = None) -> dict:
+        return {
+            "name": name,
+            "conclusion": conclusion,
+            "started_at": "2026-12-23T23:16:47Z",
+            "completed_at": "2026-12-23T23:17:49Z",
+            "html_url": f"https://github.com/someone/project/job/{name}",
+            "steps": [
+                {"name": "Set up job", "conclusion": "success"},
+                {"name": "pls check", "conclusion": step or conclusion},
+                {"name": "coverage", "conclusion": "skipped"},
+            ],
+        }
+
+    def ci(self, *answers: object) -> tuple[int, str, list[str]]:
+        """Exit code, output and the requested paths, given GitHub's answers."""
+        import io
+        from unittest import mock
+
+        from pls_run import ci
+        from pls_run.ui import Ui
+
+        out = io.StringIO()
+        clock = iter(range(0, 100_000, 20))  # every look at the clock: 20 s later
+        with (
+            mock.patch.object(ci, "_get", side_effect=answers) as get,
+            mock.patch.object(ci.time, "monotonic", lambda: next(clock)),
+            mock.patch.object(ci.time, "sleep"),
+        ):
+            code = ci.ci(load(os.path.join(self.p.dir, "pls.yml")), Ui(out), [])
+        return code, out.getvalue(), [call.args[0] for call in get.call_args_list]
+
+    def test_waits_until_done(self) -> None:
+        self.pushed()
+        code, out, paths = self.ci(
+            {"workflow_runs": []},  # just pushed
+            {"workflow_runs": [self.run_of("queued")]},
+            {"workflow_runs": [self.run_of("in_progress")]},
+            {"workflow_runs": [self.run_of("completed", "success")]},
+            {"jobs": [self.job("windows", "success"), self.job("ubuntu", "skipped")]},
+        )
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out, "  OK ubuntu   1:02 min\n  OK windows  1:02 min\n")
+        self.assertRegex(paths[0], r"^/repos/someone/project/actions/runs\?head_sha=[0-9a-f]{40}&")
+
+    def test_failed(self) -> None:
+        self.pushed()
+        runs = [self.run_of("completed", "failure"), self.run_of("completed", "success", "Pages")]
+        code, out, _ = self.ci(
+            {"workflow_runs": runs},
+            {"jobs": [self.job("ubuntu", "failure"), self.job("windows", "cancelled", "success")]},
+            {"jobs": [self.job("deploy", "success")]},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("  X Check: ubuntu   1:02 min  (step: pls check)\n    https://git", out)
+        self.assertIn("  X Check: windows  1:02 min  (cancelled)\n", out)
+        self.assertIn("  OK Pages: deploy   1:02 min\n", out)
+
+    def test_nothing_to_show(self) -> None:
+        self.assertIn("not on GitHub yet; git push first", self.ci()[1])
+        self.pushed()
+        code, out, _ = self.ci(*[{"workflow_runs": []}] * 9)
+        self.assertEqual(code, 1)
+        self.assertIn("GitHub has no run for commit", out)
+        self.git("remote", "set-url", "origin", "https://example.com/a/b.git")
+        self.assertIn("no GitHub workflows here", self.ci()[1])
+
+    def test_is_green(self) -> None:
+        from unittest import mock
+
+        from pls_run import ci
+
+        self.pushed()
+        green = self.run_of("completed", "success")
+        with mock.patch.object(ci, "_get") as get:
+            get.return_value = {"workflow_runs": [green]}
+            self.assertTrue(ci.is_green(self.p.dir))
+            for runs, message in [
+                ([green, self.run_of("completed", "failure")], "CI failed"),
+                ([green, self.run_of("in_progress")], "still running"),
+                ([], "no run"),
+            ]:
+                get.return_value = {"workflow_runs": runs}
+                with self.assertRaisesRegex(ci.CiError, message) as caught:
+                    ci.is_green(self.p.dir)
+                self.assertEqual(isinstance(caught.exception, ci.CiUnknownError), not runs)
+        os.remove(os.path.join(self.p.dir, ".github", "workflows", "check.yml"))
+        self.assertFalse(ci.is_green(self.p.dir))
+
+    def test_github_does_not_answer(self) -> None:
+        import urllib.error
+        from email.message import Message
+        from unittest import mock
+
+        from pls_run import ci
+
+        limit = Message()
+        limit["X-RateLimit-Remaining"] = "0"
+        limit["X-RateLimit-Reset"] = "1798106495"
+        for error, message in [
+            (urllib.error.HTTPError("", 404, "Not Found", Message(), None), "only for public"),
+            (urllib.error.HTTPError("", 403, "Forbidden", limit, None), r"next ones at \d\d:\d\d"),
+            (urllib.error.HTTPError("", 500, "Oops", Message(), None), "answered 500 Oops"),
+            (urllib.error.URLError("no route"), "cannot reach GitHub: no route"),
+            (TimeoutError("timed out"), "cannot reach GitHub: timed out"),
+        ]:
+            with (
+                self.subTest(message),
+                mock.patch("urllib.request.urlopen", side_effect=error),
+                self.assertRaisesRegex(ci.CiUnknownError, message),
+            ):
+                ci._get("/x")
+
+    def test_interrupted(self) -> None:
+        import io
+        from unittest import mock
+
+        from pls_run import ci
+        from pls_run.exitcodes import INTERRUPTED
+        from pls_run.runner import Runner
+        from pls_run.ui import Ui
+
+        out = io.StringIO()
+        with mock.patch.object(ci, "ci", side_effect=KeyboardInterrupt):
+            code = Runner(load(os.path.join(self.p.dir, "pls.yml")), Ui(out)).run("ci", [])
+        self.assertEqual(code, INTERRUPTED)
+        self.assertIn("ci interrupted", out.getvalue())
+
+    def test_refuses_arguments(self) -> None:
+        self.assertEqual(self.p.pls("ci", "now").returncode, 2)
 
 
 class VersionTest(unittest.TestCase):

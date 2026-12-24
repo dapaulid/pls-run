@@ -23,10 +23,11 @@ uv tool install --editable .                  # install pls and pls-run from thi
 | `src/pls_run/cli.py` | command line; options before the task name, everything after goes to the task |
 | `src/pls_run/config.py` | loads and strictly validates `pls.yml` (includes, unknown/duplicate keys, YAML traps); caches parsed files in `.pls/config.json` so yaml is not imported when nothing changed |
 | `src/pls_run/runner.py` | dependency order, running commands, buffering, failure output, summary |
-| `src/pls_run/builtins.py` | built-in tasks (`clean`, `clean-all`, `install`, `release`); convention: generated files go into `build/` |
+| `src/pls_run/builtins.py` | built-in tasks (`clean`, `clean-all`, `install`, `ci`, `release`); convention: generated files go into `build/` |
 | `src/pls_run/init.py` | `pls init`: a first pls.yml from npm scripts and Python tests; loaded only when used |
 | `src/pls_run/install.py` | `pls install`: npm install/link, uv tool install --editable; loaded only when used |
 | `src/pls_run/release.py` | `pls release`: version from CHANGELOG.md, checks, tag, atomic push; loaded only when used |
+| `src/pls_run/ci.py` | `pls ci`: result of the GitHub Actions for the current commit (public API, no login); `is_green` for `release`; loaded only when used |
 | `src/pls_run/exitcodes.py` | exit codes with a fixed meaning (127, 130) |
 | `src/pls_run/git.py` | calls git for `clean-all` and `release`; a missing git is an ordinary failure |
 | `src/pls_run/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`), with the last report of a task |

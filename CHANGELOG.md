@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New built-in task `pls ci`: waits for the GitHub Actions of the current commit and shows each job, for a failed one the step and the link. Needs no login, so only for public repositories
+- `pls release` refuses when the CI failed or is still running, or when the commit is not pushed yet (only for projects with GitHub workflows)
 - `pls release`: Enter now means yes at the question before the tag (`[Y/n]`); `pls clean-all` still needs a clear yes
 
 ## 0.5.0 – Reports

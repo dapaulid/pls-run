@@ -164,7 +164,10 @@ class Runner:
     def _run_task(self, task: Task, args: list[str]) -> Outcome:
         if task.action is not None:
             start = time.perf_counter()
-            code = task.action(self.config, self.ui, args)
+            try:
+                code = task.action(self.config, self.ui, args)
+            except KeyboardInterrupt:
+                raise Interrupted() from None
             return Outcome(ok=code == 0, code=code, seconds=time.perf_counter() - start)
         if not task.commands:
             return Outcome(ok=True)

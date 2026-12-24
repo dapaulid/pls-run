@@ -4,7 +4,7 @@ The changelog is prepared by hand and committed beforehand. Its first `##`
 section names the next release, e.g. `## 2.1 – Claudy learns to raid`.
 `## Unreleased` collects entries while the version is not decided yet.
 
-pls release makes no commits. It checks, runs the `check` task if there is
+pls release makes no commits. It checks (also the CI on GitHub), runs the `check` task if there is
 one, asks, tags, and pushes main, the tag and the release branch in one go.
 It is the only built-in task that sends something out, so it always asks
 and refuses without a terminal; there is deliberately no -y.
@@ -16,7 +16,7 @@ import os
 import re
 from dataclasses import dataclass  # fine here: this module loads only for `pls release`
 
-from . import git
+from . import ci, git
 from .config import BUILTIN, Config
 from .exitcodes import NOT_FOUND
 from .ui import BOLD, DIM, GREEN, Ui, interactive
@@ -83,7 +83,7 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
         ui.error(f"pls release: takes no arguments (the version comes from {CHANGELOG})")
         return 2
     try:
-        section = _prepare(config, ui)
+        section, ci_problem = _prepare(config, ui)
     except ReleaseError as e:
         ui.error(f"pls release: {e}")
         return 1
@@ -97,7 +97,10 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
             return code
 
     question = f"Tag {section.tag} and push {MAIN}, {section.tag} and {RELEASE_BRANCH} to {REMOTE}?"
-    if not _confirm(ui, question):
+    if ci_problem:
+        ui.warning(f"could not check the CI: {ci_problem}")
+    # Enter means yes only when really everything has been checked.
+    if not _confirm(ui, question, enter_means_yes=not ci_problem):
         ui.line("cancelled, nothing tagged or pushed")
         return 1
 
@@ -134,7 +137,8 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
 # --- Internals ----------------------------------------------------------------
 
 
-def _prepare(config: Config, ui: Ui) -> Section:
+def _prepare(config: Config, ui: Ui) -> tuple[Section, str]:
+    """The section to release, and why the CI could not be checked, if so."""
     path = os.path.join(config.root, CHANGELOG)
     try:
         with open(path, encoding="utf-8") as f:
@@ -198,15 +202,23 @@ def _prepare(config: Config, ui: Ui) -> Section:
             f"forward, check what happened there"
         )
     passed(f"{RELEASE_BRANCH} can move forward")
+    ci_problem = ""
+    try:
+        if ci.is_green(config.root):
+            passed("CI")
+    except ci.CiUnknownError as e:
+        ci_problem = str(e)
+    except ci.CiError as e:
+        raise ReleaseError(str(e)) from None
     ui.line("Checking: " + "  ".join(checks))
-    return section
+    return section, ci_problem
 
 
-def _confirm(ui: Ui, question: str) -> bool:
+def _confirm(ui: Ui, question: str, enter_means_yes: bool) -> bool:
     if not interactive():
         ui.error("pls release only runs from a terminal, where a person can answer")
         return False
-    return ui.confirm(question, enter_means_yes=True)
+    return ui.confirm(question, enter_means_yes)
 
 
 def _git_out(config: Config, *args: str, allow_fail: bool = False) -> str:

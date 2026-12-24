@@ -51,6 +51,12 @@ def builtin_tasks() -> list[Task]:
             "(editable; -n: only show)",
         ),
         Task(
+            name="ci",
+            origin=BUILTIN,
+            action=_ci,
+            desc="wait for the GitHub Actions of the current commit and show the result",
+        ),
+        Task(
             name="release",
             origin=BUILTIN,
             action=_release,
@@ -212,6 +218,12 @@ def _init(config: Config, ui: Ui, args: list[str]) -> int:
     from . import init  # lazy: only needed here
 
     return init.run(os.getcwd(), ui, args, found=config.path)
+
+
+def _ci(config: Config, ui: Ui, args: list[str]) -> int:
+    from .ci import ci  # lazy: only needed here
+
+    return ci(config, ui, args)
 
 
 def _release(config: Config, ui: Ui, args: list[str]) -> int:

@@ -180,6 +180,7 @@ Every project has these, without a line in `pls.yml`. Without a `pls.yml` there 
 | `clean-all` | deletes everything git ignores (`git clean -fdX`) plus `.pls/`, like a fresh checkout. Lists what it would remove and asks first; `-y` skips the question. Untracked files that git does not ignore stay: they are probably work in progress |
 | `install` | installs the dependencies and, if the project offers a command, puts it on PATH as an editable install (it runs the current code, from any console). `package.json`: `npm install`, plus `npm link` if it has `"bin"`. `pyproject.toml` with `[project.scripts]`: `uv tool install --editable .`. Shows each command first; `-n` only shows them |
 | `init` | writes a first `pls.yml` in the current directory: a task per npm script (`npm run NAME`, without lifecycle and `pre`/`post` scripts), `test` for Python tests in `tests/`, and `check` with the tests as `deps` (`release` runs it). Never overwrites; an example task when it finds nothing. The only task that works without a `pls.yml` |
+| `ci` | waits for the GitHub Actions of the current commit and shows each job; for a failed one the step and the link to its log. Asks GitHub without a login, so it works only for public repositories |
 | `release` | tags the version from `CHANGELOG.md` and pushes `main`, the tag and the `release` branch (see below) |
 | `timings` | the slowest tasks from earlier successful runs: median, min, max, number of runs, last run. Default the 10 slowest over 1 s; `pls timings 30`, `pls timings test` (tasks starting with "test"), `--min 0` for all. `--reset [TASK]` forgets the runs (all, or of tasks starting with TASK), say after making a task faster |
 
@@ -206,9 +207,9 @@ While the version is not decided yet, collect entries under `## Unreleased`; `pl
 
 Then `pls release`:
 
-1. checks: on `main`, nothing uncommitted, nothing new on `origin/main`, the tag is free, the version is newer than the last tag, `origin/release` can move forward,
+1. checks: on `main`, nothing uncommitted, nothing new on `origin/main`, the tag is free, the version is newer than the last tag, `origin/release` can move forward, and the CI is green if the project has GitHub workflows (so push first),
 2. runs the `check` task if the project has one,
-3. asks, then creates the annotated tag `v<version>` (title and section text as its message; git signs it if you set `tag.gpgSign`),
+3. asks (Enter means yes, unless the CI could not be checked, say without network), then creates the annotated tag `v<version>` (title and section text as its message; git signs it if you set `tag.gpgSign`),
 4. pushes `main`, the tag and `main` to `release` in one atomic push. If the push fails, the local tag is removed again.
 
 It makes no commits. It only runs from a terminal and always asks; there is no `-y`, because it is the one task that sends something out.
