@@ -16,10 +16,12 @@ import os
 import re
 from dataclasses import dataclass  # fine here: this module loads only for `pls release`
 
-from . import ci, git
-from .config import BUILTIN, Config
-from .exitcodes import NOT_FOUND
-from .ui import BOLD, DIM, GREEN, Ui, interactive
+from ..config.model import BUILTIN, Config
+from ..ui.console import BOLD, DIM, GREEN, Ui
+from ..ui.terminal import interactive
+from ..util import git
+from ..util.exitcodes import NOT_FOUND
+from . import ci
 
 CHANGELOG = "CHANGELOG.md"
 MAIN = "main"
@@ -89,7 +91,7 @@ def release(config: Config, ui: Ui, args: list[str]) -> int:
         return 1
 
     if "check" in config.tasks and config.tasks["check"].origin != BUILTIN:
-        from .runner import Runner  # lazy: runner imports builtins indirectly
+        from ..core.runner import Runner  # lazy: runner imports builtins indirectly
 
         code = Runner(config, ui).run("check", [])
         if code != 0:

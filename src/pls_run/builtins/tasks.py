@@ -14,10 +14,12 @@ import stat
 import sys
 from collections.abc import Callable
 
-from . import git
-from .config import BUILTIN, CONFIG_CACHE, FILENAME, Config, Task
-from .state import STATE_DIR
-from .ui import BOLD, CYAN, DIM, YELLOW, Ui, interactive
+from ..config.model import BUILTIN, FILENAME, Config, Task
+from ..config.parse_cache import CONFIG_CACHE
+from ..ui.console import BOLD, CYAN, DIM, YELLOW, Ui
+from ..ui.terminal import interactive
+from ..util import git
+from ..util.state import STATE_DIR
 
 BUILD_DIR = "build"
 TIMINGS_ROWS = 10  # shown by `pls timings` without a number
@@ -88,7 +90,7 @@ def builtin_tasks() -> list[Task]:
 
 
 def timings(config: Config, ui: Ui, args: list[str]) -> int:
-    from .timings import TABLE_MIN_S, reset, table  # lazy: only needed here
+    from ..core.timings import TABLE_MIN_S, reset, table  # lazy: only needed here
 
     usage = "usage: [N] [TASK] [--min SECONDS], or --reset [TASK]"
     limit, prefix, min_seconds, resetting = None, "", None, False

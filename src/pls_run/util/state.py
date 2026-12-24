@@ -1,6 +1,6 @@
 """Where pls keeps its state: the .pls/ folder next to pls.yml.
 
-Shared by the task cache (cache.py) and the config cache (config.py).
+Shared by the task cache (cache.py) and the config cache (parse_cache.py).
 """
 
 from __future__ import annotations

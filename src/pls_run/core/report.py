@@ -19,8 +19,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from .config import DEFAULT_TAKE, SINGLE_TAKES
-from .ui import BOLD, DIM, RED, Ui
+from ..config.model import DEFAULT_TAKE, SINGLE_TAKES
+from ..ui.console import BOLD, DIM, RED, Ui
 
 LIST_LIMIT = 20  # entries of a `take: all` list shown, the rest only counted
 RULE_WIDTH = 60

@@ -10,12 +10,15 @@ import sys
 import threading
 import time
 
-from . import commands, timings
+from ..config import commands
+from ..config.model import LIVE, ON_ERROR, STREAM, Config, ConfigError, Task
+from ..ui.console import BOLD, DIM, GREEN, RED, YELLOW, Ui
+from ..ui.terminal import is_terminal
+from ..ui.text import duration
+from ..util.exitcodes import INTERRUPTED, NOT_FOUND
+from ..util.state import state_dir
+from . import timings
 from .cache import Cache, fingerprint
-from .config import LIVE, ON_ERROR, STREAM, Config, ConfigError, Task
-from .exitcodes import INTERRUPTED, NOT_FOUND
-from .state import state_dir
-from .ui import BOLD, DIM, GREEN, RED, YELLOW, Ui, duration, is_terminal
 
 TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
 if TYPE_CHECKING:
@@ -34,7 +37,7 @@ STOP_TIMEOUT_S = 3
 LAST_OUTPUT_S = 1
 
 
-class Outcome:  # a plain class, not a dataclass: see Task in config.py
+class Outcome:  # a plain class, not a dataclass: see Task in config/model.py
     def __init__(
         self, ok: bool, code: int = 0, seconds: float = 0.0, skipped: bool = False
     ) -> None:
@@ -183,7 +186,7 @@ class Runner:
         mode = LIVE if self.verbose else task.output
         if mode == LIVE and task.report:
             # -v: a report needs to read the output, live never does
-            # (pls.yml cannot say live with a report, config.py refuses it).
+            # (pls.yml cannot say live with a report, validation.py refuses it).
             mode = STREAM
         if mode == STREAM and not self._terminal() and not task.report:
             # Without a terminal there is no status line, and the output is

@@ -11,8 +11,9 @@ from __future__ import annotations
 import json
 import os
 
-from .config import FILENAME, LIVE, ConfigError, load
-from .ui import DIM, GREEN, Ui
+from ..config.loader import load
+from ..config.model import FILENAME, LIVE, ConfigError
+from ..ui.console import DIM, GREEN, Ui
 
 HEADER = """\
 # Tasks for pls: `pls` lists them, `pls TASK [ARGS...]` runs one.

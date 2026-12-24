@@ -17,8 +17,9 @@ from typing import ClassVar
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 sys.path.insert(0, SRC)
 
-from pls_run import commands
-from pls_run.config import ConfigError, load
+from pls_run.config import commands
+from pls_run.config.loader import load
+from pls_run.config.model import ConfigError
 
 # These switch colors on. Tests that want colors set them themselves, all others
 # must see the same output in GitHub Actions as on our machines.
@@ -327,8 +328,8 @@ class PlsTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run.runner import INTERRUPTED, Runner
-        from pls_run.ui import Ui
+        from pls_run.core.runner import INTERRUPTED, Runner
+        from pls_run.ui.console import Ui
 
         p = self.project(f"""
             tasks:
@@ -455,8 +456,8 @@ class BuiltinTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run.builtins import clean_all
-        from pls_run.ui import Ui
+        from pls_run.builtins.tasks import clean_all
+        from pls_run.ui.console import Ui
 
         p = self.project(
             {"pls.yml": "tasks: {}\n", ".gitignore": "secret.env\n", "secret.env": "x"}
@@ -468,7 +469,7 @@ class BuiltinTest(unittest.TestCase):
         for answer in ("", "n", "yess", EOFError, KeyboardInterrupt, "Y"):
             out = io.StringIO()
             with (
-                mock.patch("pls_run.builtins.interactive", return_value=True),
+                mock.patch("pls_run.builtins.tasks.interactive", return_value=True),
                 mock.patch("builtins.input", side_effect=[answer]),
             ):
                 code = clean_all(config, Ui(out), [])
@@ -614,8 +615,8 @@ class BuiltinTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run.install import INTERRUPTED, install
-        from pls_run.ui import Ui
+        from pls_run.builtins.install import INTERRUPTED, install
+        from pls_run.ui.console import Ui
 
         p = self.project({"pls.yml": "tasks: {}\n", "package.json": '{"name": "x", "bin": "x.js"}'})
         config = load(os.path.join(p.dir, "pls.yml"))
@@ -627,14 +628,14 @@ class BuiltinTest(unittest.TestCase):
             ([KeyboardInterrupt], INTERRUPTED, [["npm", "install"]]),
         ]:
             with (
-                mock.patch("pls_run.install.shutil.which", side_effect=str),
-                mock.patch("pls_run.install.subprocess.run", side_effect=results) as run,
+                mock.patch("pls_run.builtins.install.shutil.which", side_effect=str),
+                mock.patch("pls_run.builtins.install.subprocess.run", side_effect=results) as run,
             ):
                 self.assertEqual(install(config, Ui(io.StringIO()), []), code)
             self.assertEqual([c.args[0] for c in run.call_args_list], calls)
 
     def test_install_with_broken_project_files(self) -> None:
-        from pls_run.install import plan
+        from pls_run.builtins.install import plan
 
         p = self.project({"package.json": "{broken", "pyproject.toml": "[broken"})
         steps, notes, problems = plan(p.dir)
@@ -673,7 +674,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
     def test_parse_changelog(self) -> None:
-        from pls_run.release import ReleaseError, parse_changelog
+        from pls_run.builtins.release import ReleaseError, parse_changelog
 
         s = parse_changelog(
             "# Changelog\n\n## 2.1 – Claudy raids\n\n- one\n- two\n\n## 2.0 – Old\n- x\n"
@@ -728,8 +729,8 @@ class ReleaseTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run import release as rel
-        from pls_run.ui import Ui
+        from pls_run.builtins import release as rel
+        from pls_run.ui.console import Ui
 
         out = io.StringIO()
         config = load(os.path.join(self.work, "pls.yml"))
@@ -852,8 +853,8 @@ class ReleaseTest(unittest.TestCase):
     def test_ci_must_be_green(self) -> None:
         from unittest import mock
 
-        from pls_run import ci
-        from pls_run import release as rel
+        from pls_run.builtins import ci
+        from pls_run.builtins import release as rel
 
         self.commit({"pls.yml": "tasks: {}\n", "CHANGELOG.md": "## 1.0 – First\n"})
         self.git("push", "-q", "origin", "main")
@@ -885,8 +886,8 @@ class ReleaseTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run import release as rel
-        from pls_run.ui import Ui
+        from pls_run.builtins import release as rel
+        from pls_run.ui.console import Ui
 
         for answer, expected in [
             ("y", True),
@@ -964,8 +965,8 @@ class CiTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run import ci
-        from pls_run.ui import Ui
+        from pls_run.builtins import ci
+        from pls_run.ui.console import Ui
 
         out = io.StringIO()
         clock = iter(range(0, 100_000, 20))  # every look at the clock: 20 s later
@@ -1015,7 +1016,7 @@ class CiTest(unittest.TestCase):
     def test_is_green(self) -> None:
         from unittest import mock
 
-        from pls_run import ci
+        from pls_run.builtins import ci
 
         self.pushed()
         green = self.run_of("completed", "success")
@@ -1039,7 +1040,7 @@ class CiTest(unittest.TestCase):
         from email.message import Message
         from unittest import mock
 
-        from pls_run import ci
+        from pls_run.builtins import ci
 
         limit = Message()
         limit["X-RateLimit-Remaining"] = "0"
@@ -1062,10 +1063,10 @@ class CiTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run import ci
-        from pls_run.exitcodes import INTERRUPTED
-        from pls_run.runner import Runner
-        from pls_run.ui import Ui
+        from pls_run.builtins import ci
+        from pls_run.core.runner import Runner
+        from pls_run.ui.console import Ui
+        from pls_run.util.exitcodes import INTERRUPTED
 
         out = io.StringIO()
         with mock.patch.object(ci, "ci", side_effect=KeyboardInterrupt):
@@ -1111,8 +1112,8 @@ class PushTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run import push
-        from pls_run.ui import Ui
+        from pls_run.builtins import push
+        from pls_run.ui.console import Ui
 
         out = io.StringIO()
         with (
@@ -1135,7 +1136,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(self.push(False), (1, "nothing to push\n", True))
 
     def test_push_counts_even_if_the_ci_is_unknown(self) -> None:
-        from pls_run import ci
+        from pls_run.builtins import ci
 
         self.git("push", "-q", "-u", "origin", "main")
         self.assertEqual(self.push(None)[0], 0)  # a project without CI
@@ -1282,8 +1283,8 @@ class TaskCacheTest(unittest.TestCase):
         # Run A starts, run B fails task x and forgets it, then A finishes y.
         # A must not write back the x entry it read at its start, or the
         # failed x would count as up to date.
-        from pls_run.cache import Cache
-        from pls_run.config import Task
+        from pls_run.config.model import Task
+        from pls_run.core.cache import Cache
 
         p = Project({})
         self.addCleanup(p.close)
@@ -1307,11 +1308,11 @@ class FailedWriteTest(unittest.TestCase):
     def test_old_file_survives_and_no_temp_file_stays(self) -> None:
         from unittest import mock
 
-        from pls_run.state import read_json, write_json
+        from pls_run.util.state import read_json, write_json
 
         write_json(self.p.dir, "x.json", {"old": 1})
         with (
-            mock.patch("pls_run.state.os.replace", side_effect=PermissionError),
+            mock.patch("pls_run.util.state.os.replace", side_effect=PermissionError),
             self.assertRaises(PermissionError),
         ):
             write_json(self.p.dir, "x.json", {"new": 2})
@@ -1323,9 +1324,9 @@ class FailedWriteTest(unittest.TestCase):
     def test_only_a_speed_up_is_lost(self) -> None:
         from unittest import mock
 
-        from pls_run import timings
+        from pls_run.core import timings
 
-        with mock.patch("pls_run.state.os.replace", side_effect=PermissionError):
+        with mock.patch("pls_run.util.state.os.replace", side_effect=PermissionError):
             self.assertIn("a", load(os.path.join(self.p.dir, "pls.yml")).tasks)
             timings.record(self.p.dir, "a", 1.0)
 
@@ -1333,14 +1334,14 @@ class FailedWriteTest(unittest.TestCase):
         # Else the old entry survives and the failed task counts as up to date.
         from unittest import mock
 
-        from pls_run.cache import Cache
-        from pls_run.config import Task
+        from pls_run.config.model import Task
+        from pls_run.core.cache import Cache
 
         cache, task = Cache(self.p.dir), Task("a", "pls.yml")
         cache.forget(task)  # never remembered: nothing to do
         cache.remember(task, "fp")
         with (
-            mock.patch("pls_run.state.os.replace", side_effect=PermissionError),
+            mock.patch("pls_run.util.state.os.replace", side_effect=PermissionError),
             self.assertRaises(PermissionError),
         ):
             cache.forget(task)
@@ -1481,7 +1482,7 @@ class ReportTest(unittest.TestCase):
             self.assertIn("pressure     1013\n", r.stderr)
 
     def test_expectations_say_what_was_missed(self) -> None:
-        from pls_run.report import evaluate
+        from pls_run.core.report import evaluate
 
         for spec, value, expected in [
             ({"equals": "ok"}, "ok", None),
@@ -1525,7 +1526,7 @@ class TimingsTest(unittest.TestCase):
     """Earlier run times for the progress bar (.pls/timings.json)."""
 
     def test_successful_runs_are_kept_per_arguments(self) -> None:
-        from pls_run.timings import estimate
+        from pls_run.core.timings import estimate
 
         p = Project("""\
             tasks:
@@ -1544,7 +1545,7 @@ class TimingsTest(unittest.TestCase):
         self.assertIsNone(estimate(p.dir, "bad"))  # a failure is not a timing
 
     def test_median_of_the_last_runs(self) -> None:
-        from pls_run.timings import ESTIMATE_RUNS, KEEP_KEYS, estimate, record
+        from pls_run.core.timings import ESTIMATE_RUNS, KEEP_KEYS, estimate, record
 
         p = Project({})
         self.addCleanup(p.close)
@@ -1560,7 +1561,7 @@ class TimingsTest(unittest.TestCase):
     def test_timings_table(self) -> None:
         import json
 
-        from pls_run.timings import KEEP_RUNS, record
+        from pls_run.core.timings import KEEP_RUNS, record
 
         p = Project({"pls.yml": "tasks: {}\n"})
         self.addCleanup(p.close)
@@ -1596,9 +1597,9 @@ class TimingsTest(unittest.TestCase):
 
         import io
 
-        from pls_run.builtins import _timings_table
-        from pls_run.timings import table
-        from pls_run.ui import Ui
+        from pls_run.builtins.tasks import _timings_table
+        from pls_run.core.timings import table
+        from pls_run.ui.console import Ui
 
         ascii_out = io.StringIO()  # no UTF-8 there
         _timings_table(Ui(ascii_out), table(p.dir)[0])
@@ -1610,7 +1611,7 @@ class TimingsTest(unittest.TestCase):
             self.assertEqual(json.load(f)["test"]["runs"], [1] * KEEP_RUNS)
 
     def test_reset(self) -> None:
-        from pls_run.timings import estimate, record
+        from pls_run.core.timings import estimate, record
 
         p = Project({"pls.yml": "tasks: {}\n"})
         self.addCleanup(p.close)
@@ -1630,8 +1631,8 @@ class TimingsTest(unittest.TestCase):
         self.assertIsNone(estimate(p.dir, "typecheck"))
 
     def test_first_format_still_read(self) -> None:
-        from pls_run.state import write_json
-        from pls_run.timings import estimate, record
+        from pls_run.core.timings import estimate, record
+        from pls_run.util.state import write_json
 
         p = Project({})
         self.addCleanup(p.close)
@@ -1643,7 +1644,7 @@ class TimingsTest(unittest.TestCase):
     def test_progress_text(self) -> None:
         import io
 
-        from pls_run.ui import Ui
+        from pls_run.ui.console import Ui
 
         ui = Ui(io.StringIO())  # no UTF-8 and no colors there: the ASCII bar
         # Fixed widths, so that the command after it does not move.
@@ -1664,7 +1665,7 @@ class TimingsTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run.ui import Ui
+        from pls_run.ui.console import Ui
 
         class Tty(io.StringIO):
             def isatty(self) -> bool:
@@ -1690,7 +1691,7 @@ class TimingsTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run.ui import Ui
+        from pls_run.ui.console import Ui
 
         class Tty(io.StringIO):
             def isatty(self) -> bool:
@@ -1712,8 +1713,8 @@ class TimingsTest(unittest.TestCase):
         import io
         from unittest import mock
 
-        from pls_run import runner, timings
-        from pls_run.ui import Ui
+        from pls_run.core import runner, timings
+        from pls_run.ui.console import Ui
 
         p = Project("tasks:\n  a:\n    run: 'PY -c \"import time; time.sleep(0.3)\"'\n")
         self.addCleanup(p.close)
@@ -1735,7 +1736,7 @@ class TimingsTest(unittest.TestCase):
                 self.assertEqual(status.called, shown)
 
     def test_clip_counts_only_visible_characters(self) -> None:
-        from pls_run.ui import clip
+        from pls_run.ui.text import clip
 
         red = "\033[31mabc\033[0m"
         self.assertEqual(clip(red + "def", 6), red + "def")  # fits exactly
@@ -1748,7 +1749,7 @@ class TimingsTest(unittest.TestCase):
 
 
 class ConfigCacheTest(unittest.TestCase):
-    """The parsed pls.yml is kept in .pls/config.json (see config._ParseCache)."""
+    """The parsed pls.yml is kept in .pls/config.json (see config/parse_cache.py)."""
 
     FILES: ClassVar = {
         # zeta before alpha: the cache must keep the order, not sort it

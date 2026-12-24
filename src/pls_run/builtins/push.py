@@ -6,9 +6,11 @@ without a terminal, so that no script or AI assistant pushes by accident.
 
 from __future__ import annotations
 
-from . import ci, git
-from .config import Config
-from .ui import Ui, interactive
+from ..config.model import Config
+from ..ui.console import Ui
+from ..ui.terminal import interactive
+from ..util import git
+from . import ci
 
 
 def push(config: Config, ui: Ui, args: list[str]) -> int:

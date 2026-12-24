@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import time
 
-from .state import read_json, write_json
+from ..util.state import read_json, write_json
 
 TIMINGS_FILE = "timings.json"
 KEEP_RUNS = 20  # per key, for the statistics in `pls timings`
@@ -77,7 +77,7 @@ def table(
     out for being faster than `min_seconds`. Median and min/max rather than
     mean ± standard deviation: run times scatter upwards only (load), and one
     run at 50 s among 13 s ones turns the mean into a time no run took."""
-    from .ui import duration
+    from ..ui.text import duration
 
     rows, hidden = [], 0
     for task_key, entry in read_json(root, TIMINGS_FILE).items():

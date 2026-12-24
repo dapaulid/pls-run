@@ -22,9 +22,9 @@ import subprocess
 import sys
 import tomllib
 
-from .config import Config
-from .exitcodes import INTERRUPTED, NOT_FOUND
-from .ui import BOLD, Ui
+from ..config.model import Config
+from ..ui.console import BOLD, Ui
+from ..util.exitcodes import INTERRUPTED, NOT_FOUND
 
 # Where to get a missing program; shown instead of a bare "not found".
 HINTS = {

@@ -14,8 +14,8 @@ import hashlib
 import json
 import os
 
-from .config import Task
-from .state import read_json, stamp, write_json
+from ..config.model import Task
+from ..util.state import read_json, stamp, write_json
 
 CACHE_FILE = "cache.json"
 

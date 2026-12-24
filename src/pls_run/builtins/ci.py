@@ -18,9 +18,10 @@ import urllib.request
 from dataclasses import dataclass  # fine here: this module loads only when used
 from datetime import datetime
 
-from . import git
-from .config import Config
-from .ui import DIM, GREEN, RED, Ui, duration
+from ..config.model import Config
+from ..ui.console import DIM, GREEN, RED, Ui
+from ..ui.text import duration
+from ..util import git
 
 API = "https://api.github.com"
 REQUEST_TIMEOUT_S = 15

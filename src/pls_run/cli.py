@@ -10,9 +10,12 @@ import os
 import sys
 
 from . import __version__
-from .config import BUILTIN, FILENAME, Config, ConfigError, find, load, suggest
-from .runner import Runner
-from .ui import BOLD, CYAN, DIM, Ui, utf8_when_piped
+from .config.loader import find, load
+from .config.model import BUILTIN, FILENAME, Config, ConfigError
+from .core.runner import Runner
+from .ui.console import BOLD, CYAN, DIM, Ui
+from .ui.terminal import utf8_when_piped
+from .util.suggest import suggest
 
 USAGE = f"""usage: pls [options] [task [args...]]
 
@@ -62,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         # built-in tasks (clean in a strange directory could delete someone
         # else's build/). Only init works here, it makes the project.
         if task_name == "init":
-            from . import init  # lazy: only needed here
+            from .builtins import init  # lazy: only needed here
 
             return init.run(os.getcwd(), ui, args, found=None)
         ui.error(

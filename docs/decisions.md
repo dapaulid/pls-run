@@ -47,6 +47,12 @@ uv, ruff, ty, pytest, coverage and CI on Windows and Linux (22.12.2026). Reasons
 
 Rejected: names from our code word (no connection to the tool, and public repos end up in training data).
 
+## Source folders
+
+24.12.2026, with 19 files in one folder (our limit is about 8 to 12): one folder per topic, `config`, `core`, `builtins`, `ui`, `util`, similar to Dani's other projects. Who may import whom is in `CLAUDE.md`. `config.py` and `ui.py` were split along their sections; `runner.py` stays whole, it is almost only one class.
+
+Cost: about 3 ms per start (median 100 to 103 ms for `pls -l`, 40 runs each, twice), for more files to open. Rejected: only a folder for the built-in tasks, since the 12 remaining files would have been a mix of topics.
+
 ## File format: YAML (`pls.yml`)
 
 Dani finds YAML the most readable for small files. TOML would need no dependency (`tomllib`), but loading PyYAML costs about 20 ms, the same as `tomllib`.
@@ -165,7 +171,7 @@ Measured with both changes (same method as above): `pls` 139 ms before, 94 ms af
 
 ## Built-in tasks instead of a shared file
 
-First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collaboration repo, copied into each project. Rejected (20.12.2026): CI cannot read the private repo, and copies go stale. Since pls is our own tool, shared tasks are built in (`builtins.py`), updated with `uv tool upgrade pls-run`, and a project overrides one with a task of the same name.
+First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collaboration repo, copied into each project. Rejected (20.12.2026): CI cannot read the private repo, and copies go stale. Since pls is our own tool, shared tasks are built in (`builtins/`), updated with `uv tool upgrade pls-run`, and a project overrides one with a task of the same name.
 
 ## clean and clean-all
 
