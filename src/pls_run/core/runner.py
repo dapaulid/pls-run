@@ -145,6 +145,11 @@ class Runner:
 
         for text in report.render(self.ui, name, self.reports, self._log_shown):
             self.ui.line(text)
+        from . import ci_report
+
+        if ci_report.in_github_actions():
+            for text in ci_report.annotations(self.reports):
+                print(text, flush=True)  # GitHub reads them from the output
 
     def _log_path(self, task_name: str) -> str:
         return os.path.join(state_dir(self.config.root), "logs", f"{task_name}.log")

@@ -218,6 +218,13 @@ Dani's wish (24.12.2026): see the CI result without opening the browser. `pls ci
 * **GitHub's public API without a login**, with `urllib`. No token to store, nothing to install, works on every machine. The price: only public repositories, no logs (hence the link), and 60 requests per hour, so it asks every 15 s.
 * Rejected: GitHub's own `gh run watch`. It can show logs and private repositories, but must be installed and logged in on every machine, and `release` could not count on it. Can be added when we miss the logs.
 
+Reports of the CI (25.12.2026): the values of every `report:` that pls runs in GitHub Actions appear in `pls ci` and `pls push`, one row per value, one column per system.
+
+* **The report is the note.** Dani wanted something generic that looks like the local report. In GitHub Actions pls prints its report as annotations (`::notice ...`), which the API gives out without a login, unlike the log. A new value needs only its line in `pls.yml`.
+* **One table for all jobs** rather than values below each job: the systems are there to be compared. Only jobs with values get a column. With many systems it would get too wide; Dani uses only Windows and Linux.
+* Costs one request per job. If they fail, `pls ci` warns and still says whether the CI passed.
+* For `bench` only the slowest change: a value per benchmark would need a line in `pls.yml` for each new one.
+
 `pls push` (24.12.2026): Dani typed it by mistake, and it was a good idea, since `git push` and then `pls ci` is what one does after every commit. It does not ask, because typing `push` says it all, and runs only from a terminal, so that no AI assistant pushes by accident. Rejected: `pls ci` offering to push. A command for looking should stay harmless.
 
 ## install

@@ -17,16 +17,18 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass  # fine here: this module loads only when used
 from datetime import datetime
+from typing import cast
 
 from ..config.model import Config
+from ..core import ci_report
 from ..ui.console import DIM, GREEN, RED, Ui
 from ..ui.text import duration
 from ..util import git
 
 API = "https://api.github.com"
 REQUEST_TIMEOUT_S = 15
-# GitHub allows 60 requests per hour without login. We need one per poll and one
-# per run at the end, so this is enough to wait for about 14 minutes.
+# GitHub allows 60 requests per hour without login. We need one per poll and at
+# the end one per run and job, so this is enough to wait for more than 10 minutes.
 POLL_S = 15
 # After a push it takes some seconds until GitHub lists the runs.
 APPEAR_POLL_S = 5
@@ -71,6 +73,7 @@ class Run:
 
 @dataclass
 class Job:
+    id: int
     name: str
     conclusion: str | None
     seconds: float
@@ -107,7 +110,9 @@ def wait_and_show(root: str, ui: Ui) -> bool | None:
         return None
     runs = _wait(ui, commit)
     jobs = [(run, job) for run in runs for job in _fetch_jobs(commit, run)]
-    _show_jobs(ui, jobs, several_runs=len(runs) > 1)
+    names = [f"{run.name}: {job.name}" if len(runs) > 1 else job.name for run, job in jobs]
+    _show_jobs(ui, names, [job for _, job in jobs])
+    _show_reports(ui, commit, names, [job for _, job in jobs])
     return all(run.passed for run in runs)
 
 
@@ -172,10 +177,9 @@ def _sleep(ui: Ui, start: float, seconds: float, text: str) -> None:
         time.sleep(TICK_S)
 
 
-def _show_jobs(ui: Ui, jobs: list[tuple[Run, Job]], several_runs: bool) -> None:
-    names = [f"{run.name}: {job.name}" if several_runs else job.name for run, job in jobs]
+def _show_jobs(ui: Ui, names: list[str], jobs: list[Job]) -> None:
     width = max((len(name) for name in names), default=0)
-    for name, (_, job) in zip(names, jobs, strict=True):
+    for name, job in zip(names, jobs, strict=True):
         mark = ui.paint(ui.ok, GREEN) if job.passed else ui.paint(ui.fail, RED)
         line = f"  {mark} {name.ljust(width)}  {ui.paint(duration(job.seconds), DIM)}"
         if not job.passed:
@@ -183,6 +187,20 @@ def _show_jobs(ui: Ui, jobs: list[tuple[Run, Job]], several_runs: bool) -> None:
         ui.line(line)
         if not job.passed:
             ui.line(f"    {job.url}")
+
+
+def _show_reports(ui: Ui, commit: Commit, names: list[str], jobs: list[Job]) -> None:
+    """The values that pls itself reported in the jobs, side by side."""
+    values = []
+    try:
+        for name, job in zip(names, jobs, strict=True):
+            path = f"/repos/{commit.repo}/check-runs/{job.id}/annotations?per_page=100"
+            values.append((name, ci_report.parse(cast("list[dict]", _get(path)))))
+    except CiUnknownError as e:
+        ui.warning(f"no report: {e}")  # whether the CI passed, we know already
+        return
+    for line in ci_report.table(ui, values):
+        ui.line(line)
 
 
 def _fetch_runs(commit: Commit) -> list[Run]:
@@ -201,6 +219,7 @@ def _fetch_jobs(commit: Commit, run: Run) -> list[Job]:
         failed = [step["name"] for step in steps if step["conclusion"] not in (*PASSED, None)]
         jobs.append(
             Job(
+                id=job["id"],
                 name=job["name"],
                 conclusion=job["conclusion"],
                 seconds=_seconds_between(job["started_at"], job["completed_at"]),

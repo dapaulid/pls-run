@@ -46,6 +46,7 @@ Files in `src/pls_run/`:
 | `core/runner.py` | dependency order, running commands, buffering, failure output, summary |
 | `core/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`), with the last report of a task |
 | `core/report.py` | `report`: values from the output (regex), expectations, the block above the last line; loaded only when a task has one (imports `re`) |
+| `core/ci_report.py` | reports in GitHub Actions: written as annotations by the runner, read and shown as a table by `pls ci` |
 | `core/timings.py` | earlier run times per task and arguments (`.pls/timings.json`), median as estimate for the progress bar, table for `pls timings` |
 | `builtins/tasks.py` | the list of built-in tasks, with `clean`, `clean-all` and `timings`; convention: generated files go into `build/`. The files below are loaded only when used |
 | `builtins/init.py` | `pls init`: a first pls.yml from npm scripts and Python tests |

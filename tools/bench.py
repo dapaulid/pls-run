@@ -170,6 +170,7 @@ def show_times(benchmarks: list[Benchmark]) -> int:
     """The table of times; 1 if a benchmark got too slow."""
     release = _release()
     too_slow = False
+    changes = []
     rows = [["(only Python)", _ms(_times(_empty_python)), "", "", "what an empty Python takes"]]
     for benchmark in benchmarks:
         current, old = _measure(benchmark, release)
@@ -182,6 +183,8 @@ def show_times(benchmarks: list[Benchmark]) -> int:
         if change > SLOWER_LIMIT:
             too_slow = True
             note = f"TOO SLOW (limit {_percent(SLOWER_LIMIT)})"
+        if old:
+            changes.append((change, _short(benchmark)))
         old_cells = [_ms(old), _percent(change)] if old else ["", "new"]
         rows.append([_short(benchmark), _ms(current), *old_cells, note])
     if release is None:
@@ -192,6 +195,10 @@ def show_times(benchmarks: list[Benchmark]) -> int:
         _table(["benchmark", "current ms", "release ms", "change", ""], rows)
         version = _git("describe", "--tags", "--always", RELEASE_BRANCH)
         print(f"\nmedian of {RUNS} runs each, taking turns; release is {version}")
+        if changes:
+            change, name = max(changes)
+            end = ", too slow" if too_slow else ""
+            print(f"slowest change: {_percent(change)} ({name}){end}")  # for the report in pls.yml
     return 1 if too_slow else 0
 
 

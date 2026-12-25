@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `pls ci` and `pls push` show the values of every `report` from the CI, one column per system. Needs this version of pls in the CI, too
+
 ## 0.6.0 – pls push
 
 - New built-in task `pls ci`: waits for the GitHub Actions of the current commit and shows each job, for a failed one the step and the link. Needs no login, so only for public repositories

@@ -31,6 +31,9 @@ tasks:
     desc: how long the benchmarks take ([NAME] for some of them)
     run: uv run python tools/bench.py
     output: stream
+    report:
+      # optional: only there with a release to compare with
+      slowest change: { match: '^slowest change: (.*)', optional: true }
 
   profile:
     desc: where the time goes in the benchmarks ([NAME] for some of them)

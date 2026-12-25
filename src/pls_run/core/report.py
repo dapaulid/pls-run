@@ -109,12 +109,12 @@ def render(
     With several tasks their name is the first column, on its first row only
     (Dani's choice of three previews, 21.12.2026). `log_of(task)` gives the
     log path for "… N more"."""
-    rule, dot, dash = _chars(ui)
+    rule, dot, dash = chars(ui)
     several = len(reports) > 1
     task_width = max(len(t) for t, _ in reports) if several else 0
     rows = [r for _, rs in reports for r in rs]
     name_width = max(len(r["name"]) for r in rows)
-    value_width = max(len(_shown(r, dash)) for r in rows)
+    value_width = max(len(shown(r, dash)) for r in rows)
 
     line = ui.paint(rule * RULE_WIDTH, DIM)
     out = [line, f"{title} {ui.paint('report', DIM)}", line]
@@ -125,7 +125,7 @@ def render(
                 prefix = (
                     ui.paint(task.ljust(task_width), BOLD) if i == 0 else " " * task_width
                 ) + "  "
-            text = _shown(r, dash)
+            text = shown(r, dash)
             if r["ok"] is False or text == "N/A":
                 value = ui.paint(text, RED)
             elif text == dash or r.get("count") == 0:
@@ -148,6 +148,25 @@ def render(
                     out.append(pad + ui.paint(f"… {more} more, see {log_of(task)}", DIM))
     out.append(line)
     return out
+
+
+def shown(r: dict, dash: str) -> str:
+    """The value as text, without colors (for the column width)."""
+    if isinstance(r["value"], list):
+        return str(r["count"])
+    if r["value"] is None:
+        # Red N/A: something is not as expected (Dani). A dim dash for a
+        # value that may be missing.
+        return dash if r.get("optional") else "N/A"
+    return _with_unit(r["value"], r)
+
+
+def chars(ui: Ui) -> tuple[str, str, str]:
+    try:
+        "─·—".encode(ui.out.encoding or "ascii")
+        return "─", "·", "—"
+    except (UnicodeEncodeError, LookupError):
+        return "-", "*", "-"
 
 
 # --- Internals ----------------------------------------------------------------
@@ -216,28 +235,9 @@ def _number(x: object) -> str:
     return f"{x:g}" if isinstance(x, float) else str(x)
 
 
-def _shown(r: dict, dash: str) -> str:
-    """The value as text, without colors (for the column width)."""
-    if isinstance(r["value"], list):
-        return str(r["count"])
-    if r["value"] is None:
-        # Red N/A: something is not as expected (Dani). A dim dash for a
-        # value that may be missing.
-        return dash if r.get("optional") else "N/A"
-    return _with_unit(r["value"], r)
-
-
 def _with_unit(text: str, r: dict) -> str:
     """`4.2 s`, but `96%` as in the progress bar."""
     unit = r.get("unit")
     if not unit:
         return text
     return text + unit if unit == "%" else f"{text} {unit}"
-
-
-def _chars(ui: Ui) -> tuple[str, str, str]:
-    try:
-        "─·—".encode(ui.out.encoding or "ascii")
-        return "─", "·", "—"
-    except (UnicodeEncodeError, LookupError):
-        return "-", "*", "-"

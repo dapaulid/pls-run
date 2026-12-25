@@ -94,6 +94,7 @@ class BenchTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertRegex(r.stdout, r"(?m)^slower +\d+ +\d+ +\+\d+ %  TOO SLOW \(limit \+15 %\)$")
         self.assertRegex(r.stdout, r"median of 10 runs each, taking turns; release is \w+")
+        self.assertRegex(r.stdout, r"(?m)^slowest change: \+\d+ % \(slower\), too slow$")
         # Not in the release: timed, but nothing to compare with.
         r = self.run_in(p, "added")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

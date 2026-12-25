@@ -53,6 +53,10 @@ Why these choices:
 * **Colors and `\r`**: ANSI escape codes are removed before matching (`stream` sets `FORCE_COLOR`, and `Pressure: (\S+)` would no longer match), `\r` counts as a line end (counters that overwrite their line).
 * **`re` is imported only when a task has a report** (`report.py` is loaded only then): it costs about 11 ms at startup (see `decisions.md`). So `pls.yml` checks the structure of a report, but a pattern is compiled only when the task runs; an invalid one stops pls there with exit code 2, like any config error. Found while building: on Dani's Windows machine Python imports `re` at startup anyway (even `python -c "import sys"`, probably a `.pth` file in site-packages), so the saving does not show there; it may elsewhere (CI, Linux).
 
+## In GitHub Actions
+
+There pls also attaches the values to the job, and `pls ci` shows them side by side (25.12.2026, `core/ci_report.py`, reasons in `decisions.md` under ci).
+
 ## Which output modes
 
 The report needs to read the output, so it works where pls reads through a pipe:

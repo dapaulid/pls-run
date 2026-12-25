@@ -168,6 +168,7 @@ errors       2     (expected at most 0)
 * Color codes are removed before matching, and `\r` counts as a line end.
 * With `deps`, all reports come together at the end, the task name in the first column.
 * A task that is up to date shows the report of its last run.
+* In GitHub Actions the values are also attached to the job (as annotations), and `pls ci` shows them in a table with a column per job.
 * Works with `output: on-error` and `stream`, and with `pls -v`. Not with `output: live`, where the command writes to the terminal directly and pls never sees the output.
 
 ## Built-in tasks
