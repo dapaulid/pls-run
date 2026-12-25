@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `pls ci` and `pls push` show the values of every `report` from the CI, one column per system. Needs this version of pls in the CI, too
+- New `summary: on-error` for a task: no last line (`✓ ... succeeded`) when it worked, for tasks that are called again and again. Failures still say so
 
 ## 0.6.0 – pls push
 

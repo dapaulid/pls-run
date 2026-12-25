@@ -14,6 +14,8 @@ FILENAME = "pls.yml"
 # terminal, or everything as it happens with the progress bar below.
 ON_ERROR, LIVE, STREAM = "on-error", "live", "stream"
 
+ALWAYS = "always"  # when the last line is shown: always or ON_ERROR
+
 SINGLE_TAKES = ("last", "first")  # these give one value, the others a list or number
 DEFAULT_TAKE = "last"
 
@@ -52,8 +54,9 @@ class Task:
         # Built-in tasks run Python code instead of commands:
         # action(config, ui, args) -> exit code.
         self.action = action
-        # False for built-ins that only show something (`pls timings`): a
-        # "✓ succeeded (took 0 ms)" under a table is noise. Failures still say so.
+        # Is the last line shown on success, too? False for built-ins that only
+        # show something (`pls timings`), where "✓ succeeded (took 0 ms)" under a
+        # table is noise, and with `summary: on-error`. Failures always say so.
         self.summary = summary
 
 

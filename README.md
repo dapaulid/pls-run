@@ -103,6 +103,7 @@ tasks:
 | `run` | commands, one per line; empty lines and `#` lines are skipped; stops at the first failure | none |
 | `deps` | tasks to run first, in order, each at most once | none |
 | `output` | `on-error`: buffer and show only on failure; `stream`: show as it happens, with the progress bar below (for tasks whose output *is* the result; see below); `live`: the command gets the real terminal (for tasks that run forever or draw their own progress) | `on-error` |
+| `summary` | when to show the last line (`✓ simulate succeeded (took ...)`): `always`, or `on-error` for tasks that are called again and again and whose output says it all | `always` |
 | `shell` | `true`: run each line through the system shell (`cmd` on Windows, `sh` elsewhere) for pipes and the like | `false` |
 | `sources` | glob patterns (`**` = any depth); the task is skipped if none of them changed since the last successful run | none |
 | `outputs` | glob patterns that must exist for the task to count as up to date | none |

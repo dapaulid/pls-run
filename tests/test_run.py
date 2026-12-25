@@ -89,6 +89,33 @@ class PlsTest(unittest.TestCase):
         r = p.pls("show")
         self.assertEqual(r.stdout.strip(), "42")
 
+    def test_summary_on_error(self) -> None:
+        p = self.project("""
+            tasks:
+              show:
+                output: live
+                summary: on-error
+                run: 'PY -c "import sys; print(sys.argv[1]); sys.exit(int(sys.argv[1]))"'
+            """)
+        r = p.pls("show", "0")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "0\n", ""))
+        r = p.pls("show", "3")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("show FAILED", r.stderr)
+
+    def test_summary_on_error_counts_only_for_the_called_task(self) -> None:
+        p = self.project("""
+            tasks:
+              quiet:
+                summary: on-error
+                run: 'PY -c "pass"'
+              all:
+                deps: [quiet]
+                run: 'PY -c "pass"'
+            """)
+        self.assertEqual(p.pls("quiet").stderr, "")
+        self.assertIn("all succeeded", p.pls("all").stderr)
+
     def test_stream_without_terminal_is_live(self) -> None:
         # Piped (as here): no status line, and no FORCE_COLOR forced on the
         # command, so no color codes end up in a file or pipe.

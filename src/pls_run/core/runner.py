@@ -117,9 +117,9 @@ class Runner:
                     BOLD,
                 )
                 return outcome.code or 1
-        if not several and not tasks[-1].summary:
-            return 0
         self._show_reports(name)
+        if not self.config.tasks[name].summary:
+            return 0
         if not several and outcome.skipped:
             self._summary(f"{self.ui.ok} {name} is up to date", f"checked {_now()}", GREEN)
         else:

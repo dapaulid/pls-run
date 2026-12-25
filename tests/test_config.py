@@ -31,6 +31,7 @@ class ConfigTest(unittest.TestCase):
         self.check_error("tasks:\n  a:\n    run: 'x'\n  a:\n    run: 'y'\n", "duplicate key 'a'")
         self.check_error("tasks:\n  a:\n    deps: [b]\n", "unknown dependency 'b'")
         self.check_error("tasks:\n  a:\n    output: loud\n    run: 'x'\n", "output must be")
+        self.check_error("tasks:\n  a:\n    summary: never\n    run: 'x'\n", "summary must be")
         self.check_error("tasks:\n  a:\n    run: 'x \"y'\n", "unclosed")
         self.check_error("tasks:\n  a:\n    desc: d\n", "needs run or deps")
         self.check_error("include: [pls.yml]\n", "include cycle")

@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from ..util.suggest import suggest
 from . import commands
-from .model import DEFAULT_TAKE, LIVE, ON_ERROR, SINGLE_TAKES, STREAM, ConfigError, Task
+from .model import ALWAYS, DEFAULT_TAKE, LIVE, ON_ERROR, SINGLE_TAKES, STREAM, ConfigError, Task
 
-TASK_KEYS = {"desc", "run", "deps", "output", "shell", "sources", "outputs", "report"}
+TASK_KEYS = {"desc", "run", "deps", "output", "summary", "shell", "sources", "outputs", "report"}
 OUTPUT_MODES = (ON_ERROR, LIVE, STREAM)
+SUMMARY_MODES = (ALWAYS, ON_ERROR)
 REPORT_KEYS = {"match", "take", "equals", "tolerance", "min", "max", "optional", "unit"}
 TAKES = ("last", "first", "all", "count")
 
@@ -41,6 +42,12 @@ def parse_task(name: object, raw: object, shown: str) -> Task:
         raise ConfigError(
             f"{where}: output must be one of {', '.join(OUTPUT_MODES)}, not '{task.output}'"
         )
+    summary = _string(raw.get("summary", ALWAYS), f"{where}: summary")
+    if summary not in SUMMARY_MODES:
+        raise ConfigError(
+            f"{where}: summary must be one of {', '.join(SUMMARY_MODES)}, not '{summary}'"
+        )
+    task.summary = summary == ALWAYS
     shell = raw.get("shell", False)
     if not isinstance(shell, bool):
         raise ConfigError(f"{where}: shell must be true or false")

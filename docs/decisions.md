@@ -103,6 +103,8 @@ In the task list, built-in tasks have cyan names; the gray "(built-in)" stays fo
 
 Not done (for now): the last line of output in the summary. In economy1267 the last line is a timestamp from `run-ts.mjs`, so it would add nothing.
 
+`summary: on-error` in `pls.yml` (25.12.2026): no last line when the task worked. Reason: Claude calls `pls play` in economy1267 dozens of times per match, and every line costs tokens. It uses the switch that built-in tasks like `timings` already had, is called like the mode of `output`, and counts for the task that was called, not for its `deps`. A `report` is still shown. A task that is up to date then prints nothing at all. Rejected: a command line option (one would have to type it every time, the opposite of saving).
+
 ### Progress bar
 
 Dani's idea, built 20.12.2026. `… test  ━━━━━━━━━━━━──────── 56%  ETA 6 s  <command>` in the status line, so only on a terminal.
