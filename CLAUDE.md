@@ -9,7 +9,7 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 ```bash
 pls check                                     # lint, types and all tests (pls runs on itself, see pls.yml)
 pls coverage                                  # all tests with coverage and the uncovered lines (in .pls/logs/coverage.log); minimum 90 %, checked in CI
-pls bench [NAME]                              # how long the benchmarks in benchmarks/ take (median of 10 runs, in ms); not part of check, times vary
+pls bench [NAME]                              # how long the benchmarks in benchmarks/ take now and in the last release, taking turns; fails when one is more than 15 % slower. Not part of check: 10 s, and unreliable when the computer is busy
 pls profile [NAME]                            # where their time goes: slowest functions and imports
 pls format                                    # format and apply safe lint fixes (ruff); goes into the same commit as the change
 uv run pytest -n 4                            # only the tests (about 7 s); uv creates .venv from uv.lock

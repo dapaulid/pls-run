@@ -9,27 +9,40 @@ A benchmark is a function `bench_<name>` in `benchmarks/bench_<topic>.py`. It
 runs in a temporary folder, each time in a fresh Python, so that imports count.
 Import what you measure inside the function, or it is loaded before. A function
 `setup` in the same file prepares the folder once and is not measured.
+
+The times are compared with those of the last release, the branch `release` on
+origin: same computer, same moment, taking turns. A benchmark that got slower
+than SLOWER_LIMIT fails. One that does not run with the old code is only timed.
 """
 
 from __future__ import annotations
 
 import ast
+import io
+import os
 import pstats
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 
 FOLDER = Path("benchmarks")
+SRC = Path("src")
 OUT = Path("build/profile")
-# The median of these; one more before them warms up the disk cache. Measured
-# 25.12.2026: medians of 10 vary by 103 to 108 ms, of 20 by 103 to 105 ms.
-RUNS = 10
+
+RELEASE_BRANCH = "origin/release"  # always at the last tag, see pls release
+RELEASES = Path("build/bench")  # the source of the release, one folder per commit
+# Measured 25.12.2026 (docs/decisions.md): the same code differs by up to 3 % on
+# a quiet computer, by up to 13 % on one with every core busy.
+SLOWER_LIMIT = 0.15
+
+RUNS = 10  # the median of these; one more before them warms up the disk cache
 ROWS = 10  # per table of the profile
 TOO_SMALL = 0.01  # share of the total; less is not worth a row
 
@@ -53,6 +66,14 @@ class BenchmarkError(Exception):
     pass
 
 
+class Place:
+    """Where a benchmark runs: which source, in which prepared folder."""
+
+    def __init__(self, src: Path, folder: str) -> None:
+        self.folder = folder
+        self.env = dict(os.environ, PYTHONPATH=str(src.resolve()))
+
+
 class Benchmark:
     def __init__(self, module: str, name: str, doc: str, has_setup: bool) -> None:
         self.module = module
@@ -60,26 +81,26 @@ class Benchmark:
         self.doc = doc
         self.has_setup = has_setup
 
-    def prepare(self, folder: str) -> None:
+    def prepare(self, place: Place) -> None:
         if self.has_setup:
-            self._python(folder, CALL, "setup")
+            self._python(place, CALL, "setup")
 
-    def run(self, folder: str) -> float:
+    def run(self, place: Place) -> float:
         """The seconds of the whole process, as a user feels it."""
         start = time.perf_counter()
-        self._python(folder, CALL, self.name)
+        self._python(place, CALL, self.name)
         return time.perf_counter() - start
 
-    def profile(self, folder: str, target: Path) -> None:
-        self._python(folder, PROFILE, self.name, args=[str(target.resolve())])
+    def profile(self, place: Place, target: Path) -> None:
+        self._python(place, PROFILE, self.name, args=[str(target.resolve())])
 
-    def imports(self, folder: str) -> str:
+    def imports(self, place: Place) -> str:
         """What Python says about the import times (-X importtime)."""
-        return self._python(folder, CALL, self.name, options=["-X", "importtime"])
+        return self._python(place, CALL, self.name, options=["-X", "importtime"])
 
     def _python(
         self,
-        folder: str,
+        place: Place,
         code: str,
         function: str,
         options: list[str] | None = None,
@@ -89,7 +110,8 @@ class Benchmark:
         command = [sys.executable, *(options or []), "-c", code, str(FOLDER.resolve())]
         result = subprocess.run(
             command + (args or []),
-            cwd=folder,
+            cwd=place.folder,
+            env=place.env,
             check=False,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -120,12 +142,11 @@ def main(argv: list[str]) -> int:
     try:
         if profiling:
             show_profiles(benchmarks)
-        else:
-            show_times(benchmarks)
+            return 0
+        return show_times(benchmarks)
     except BenchmarkError as e:
         print(e, file=sys.stderr)
         return 1
-    return 0
 
 
 def find(folder: Path) -> list[Benchmark]:
@@ -145,23 +166,42 @@ def find(folder: Path) -> list[Benchmark]:
     return found
 
 
-def show_times(benchmarks: list[Benchmark]) -> None:
-    rows = [["(only Python)", *_times(_empty_python), "what an empty Python takes"]]
+def show_times(benchmarks: list[Benchmark]) -> int:
+    """The table of times; 1 if a benchmark got too slow."""
+    release = _release()
+    too_slow = False
+    rows = [["(only Python)", _ms(_times(_empty_python)), "", "", "what an empty Python takes"]]
     for benchmark in benchmarks:
-        with _prepared(benchmark) as folder:
-            measured = _times(partial(benchmark.run, folder))
-        rows.append([_short(benchmark), *measured, benchmark.doc])
-    _table(["benchmark", "median ms", "min ms", ""], rows)
+        current, old = _measure(benchmark, release)
+        change = _change(current, old)
+        if change > SLOWER_LIMIT:
+            # Perhaps the computer was busy with something else: look again.
+            current, old = _measure(benchmark, release)
+            change = _change(current, old)
+        note = benchmark.doc
+        if change > SLOWER_LIMIT:
+            too_slow = True
+            note = f"TOO SLOW (limit {_percent(SLOWER_LIMIT)})"
+        old_cells = [_ms(old), _percent(change)] if old else ["", "new"]
+        rows.append([_short(benchmark), _ms(current), *old_cells, note])
+    if release is None:
+        print(f"no {RELEASE_BRANCH} to compare with")
+        rows = [[row[0], row[1], row[4]] for row in rows]
+        _table(["benchmark", "current ms", ""], rows)
+    else:
+        _table(["benchmark", "current ms", "release ms", "change", ""], rows)
+        print(f"\nrelease: {_git('describe', '--tags', '--always', RELEASE_BRANCH)}")
+    return 1 if too_slow else 0
 
 
 def show_profiles(benchmarks: list[Benchmark]) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for i, benchmark in enumerate(benchmarks):
         target = OUT / f"{_short(benchmark)}.pstats"
-        with _prepared(benchmark) as folder:
-            benchmark.run(folder)  # warm up
-            benchmark.profile(folder, target)
-            imports = benchmark.imports(folder)
+        with _prepared(benchmark, SRC) as place:
+            benchmark.run(place)  # warm up
+            benchmark.profile(place, target)
+            imports = benchmark.imports(place)
         if i:
             print()
         print(f"=== {_short(benchmark)}: {benchmark.doc}\n")
@@ -218,11 +258,66 @@ def import_rows(text: str, module: str) -> list[list[str]]:
 # --- Internals ----------------------------------------------------------------
 
 
-def _times(run: Callable[[], float]) -> list[str]:
-    """Median and minimum in ms."""
+def _release() -> Path | None:
+    """The source of the last release, unpacked once per commit."""
+    commit = _git("rev-parse", "--verify", "--quiet", RELEASE_BRANCH)
+    if not commit:
+        return None
+    target = RELEASES / commit
+    if not target.is_dir():
+        command = ["git", "archive", "--format=zip", commit, SRC.as_posix()]
+        archive = subprocess.run(command, check=False, capture_output=True)
+        if archive.returncode != 0:
+            raise BenchmarkError(archive.stderr.decode(errors="replace").rstrip())
+        zipfile.ZipFile(io.BytesIO(archive.stdout)).extractall(target)
+    return target / SRC
+
+
+def _git(*args: str) -> str:
+    """The output of git, empty if it fails or is missing."""
+    try:
+        result = subprocess.run(["git", *args], check=False, capture_output=True, text=True)
+    except FileNotFoundError:
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _measure(benchmark: Benchmark, release: Path | None) -> tuple[list[float], list[float]]:
+    """Seconds with the current code and with the release, taking turns. The
+    second list is empty when there is nothing to compare with."""
+    with _prepared(benchmark, SRC) as place:
+        benchmark.run(place)  # an error in the current code must show
+        if release is not None:
+            try:
+                with _prepared(benchmark, release) as old_place:
+                    benchmark.run(old_place)
+                    pairs = [(benchmark.run(place), benchmark.run(old_place)) for _ in range(RUNS)]
+                return [new for new, _ in pairs], [old for _, old in pairs]
+            except BenchmarkError:
+                pass  # made for the current code, the release cannot run it
+        return _times(partial(benchmark.run, place)), []
+
+
+def _change(current: list[float], old: list[float]) -> float:
+    """0.1 is 10 % slower. Compared pair by pair: this varies less than comparing
+    the medians, since both of a pair met the same conditions."""
+    if not old:
+        return 0.0
+    return statistics.median(new / before for new, before in zip(current, old, strict=True)) - 1
+
+
+def _times(run: Callable[[], float]) -> list[float]:
     run()  # warm up, not counted
-    seconds = [run() for _ in range(RUNS)]
-    return [f"{1000 * statistics.median(seconds):.0f}", f"{1000 * min(seconds):.0f}"]
+    return [run() for _ in range(RUNS)]
+
+
+def _percent(change: float) -> str:
+    percent = round(100 * change)
+    return f"{percent:+} %" if percent else "0 %"  # not "-0 %"
+
+
+def _ms(seconds: list[float]) -> str:
+    return f"{1000 * statistics.median(seconds):.0f}"
 
 
 def _empty_python() -> float:
@@ -232,10 +327,11 @@ def _empty_python() -> float:
 
 
 @contextmanager
-def _prepared(benchmark: Benchmark) -> Generator[str, None, None]:
+def _prepared(benchmark: Benchmark, src: Path) -> Generator[Place, None, None]:
     with tempfile.TemporaryDirectory() as folder:
-        benchmark.prepare(folder)
-        yield folder
+        place = Place(src, folder)
+        benchmark.prepare(place)
+        yield place
 
 
 def _short(benchmark: Benchmark) -> str:
@@ -270,7 +366,7 @@ def _table(header: list[str], rows: list[list[str]]) -> None:
 
 
 def _is_number(text: str) -> bool:
-    return text.replace(".", "", 1).isdigit()
+    return text.strip("+-% ").replace(".", "", 1).isdigit()
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ packages = ["src/pls_run"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tools"]
 addopts = "-v"  # name every test, for pls -v test and the log
 cache_dir = "build/.cache/pytest"
 
@@ -48,6 +49,9 @@ data_file = "build/.cache/coverage/data"
 fail_under = 90
 show_missing = true
 skip_covered = true
+
+[tool.ty.environment]
+extra-paths = ["tools"]
 
 [tool.ty.rules]
 possibly-unresolved-reference = "error"  # off by default

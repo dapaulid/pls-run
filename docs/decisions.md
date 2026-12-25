@@ -61,6 +61,9 @@ Cost: about 3 ms per start (median 100 to 103 ms for `pls -l`, 40 runs each, twi
 * **Not in `check`**: times depend on what else the computer does.
 * **A fresh Python per run**, since the start of pls is mostly imports. `bench` measures the whole process, as the user feels it.
 * Rejected: `pls profile TASK` for any task. pls does not know what a command starts (Node, Python, `uv run`), and would have to switch on a profiler from outside.
+* **Compared with the last release** (branch `release`), same computer, taking turns (25.12.2026). It answers our question, "did we make it slower?", for any kind of work, with one limit for all (15 %). Rejected: a maximum in ms, it depends on the computer and how busy it is (`up_to_date`: 104 ms quiet, 391 ms with every core busy). A ratio to an empty Python stays the same there (2.29 and 2.37), but only because our benchmarks do mostly what an empty Python does; it would not hold for long calculations or much disk access.
+* **How reliable**: the same code against itself, 10 runs, differs by up to 3 % on a quiet computer. With every core busy up to 13 % compared pair by pair, 21 % by the medians, so we take pairs and measure again before failing. When busy, a real slowdown can also be missed (a slow import: +64 % quiet, +10 % busy).
+* **Known gap**: several releases, each a little slower, stay under the limit. The table shows the change every time.
 * **Read the imports with care**: a module counts for whoever imports it first. `difflib` showed 13 ms, loading it only when needed saved 3 ms, because `json` needs `re` anyway. Try it, then measure with `pls bench`.
 
 ## File format: YAML (`pls.yml`)
