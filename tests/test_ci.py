@@ -133,6 +133,7 @@ class CiTest(unittest.TestCase):
             lines[1:-1],
             [
                 "report    linux, 3.15  windows, 3.15",
+                lines[0],
                 "coverage  96%          96% (expected at least 97)",
                 "lines     1            1",
             ],
@@ -149,7 +150,12 @@ class CiTest(unittest.TestCase):
         lines = table(Ui(io.StringIO()), [("build", a), ("deploy (x)", b)])
         self.assertEqual(
             lines[1:-1],
-            ["report       build  deploy (x)", "unit: tests  5      4", "ui: tests    2      -"],
+            [
+                "report       build  deploy (x)",
+                lines[0],
+                "unit: tests  5      4",
+                "ui: tests    2      -",
+            ],
         )
 
     def test_result_counts_even_without_reports(self) -> None:

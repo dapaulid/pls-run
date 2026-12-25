@@ -91,7 +91,7 @@ def table(ui: Ui, jobs: list[tuple[str, list[Value]]]) -> list[str]:
     ]
     widths = [max(len(line[i]) for line in [header, *cells]) for i in range(len(header))]
     line = ui.paint(rule * max(RULE_WIDTH, sum(widths) + 2 * (len(widths) - 1)), DIM)
-    out = [line, _join(ui, header, widths, [BOLD, *[DIM] * len(jobs)])]
+    out = [line, _join(ui, header, widths, [BOLD, *[DIM] * len(jobs)]), line]
     for texts, row in zip(cells, rows.values(), strict=True):
         looks = [_look(row.get(i)) for i in range(len(jobs))]
         out.append(_join(ui, texts, widths, ["", *looks]))
