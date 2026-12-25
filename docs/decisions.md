@@ -53,6 +53,16 @@ Rejected: names from our code word (no connection to the tool, and public repos 
 
 Cost: about 3 ms per start (median 100 to 103 ms for `pls -l`, 40 runs each, twice), for more files to open. Rejected: only a folder for the built-in tasks, since the 12 remaining files would have been a mix of topics.
 
+## Benchmarks
+
+24./25.12.2026, Dani's idea: `benchmarks/` next to `tests/`, with `pls bench` (how long, like `test`: is it fine?) and `pls profile` (where the time goes, like `coverage`: a closer look). Two tasks, because a profiler slows the program down. Ordinary tasks of the project, nothing built into pls.
+
+* **Own typical runs, not the tests**: tests cover special cases and spend their time preparing them.
+* **Not in `check`**: times depend on what else the computer does.
+* **A fresh Python per run**, since the start of pls is mostly imports. `bench` measures the whole process, as the user feels it.
+* Rejected: `pls profile TASK` for any task. pls does not know what a command starts (Node, Python, `uv run`), and would have to switch on a profiler from outside.
+* **Read the imports with care**: a module counts for whoever imports it first. `difflib` showed 13 ms, loading it only when needed saved 3 ms, because `json` needs `re` anyway. Try it, then measure with `pls bench`.
+
 ## File format: YAML (`pls.yml`)
 
 Dani finds YAML the most readable for small files. TOML would need no dependency (`tomllib`), but loading PyYAML costs about 20 ms, the same as `tomllib`.

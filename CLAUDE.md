@@ -9,6 +9,8 @@ How Dani and Claude work together is in Dani's private repo `claude-collaboratio
 ```bash
 pls check                                     # lint, types and all tests (pls runs on itself, see pls.yml)
 pls coverage                                  # all tests with coverage and the uncovered lines (in .pls/logs/coverage.log); minimum 90 %, checked in CI
+pls bench [NAME]                              # how long the benchmarks in benchmarks/ take (median of 20 runs, in ms); not part of check, times vary
+pls profile [NAME]                            # where their time goes: slowest functions and imports
 pls format                                    # format and apply safe lint fixes (ruff); goes into the same commit as the change
 uv run pytest -n 4                            # only the tests (about 7 s); uv creates .venv from uv.lock
 uv run pytest -k report                       # only tests whose name contains "report"
@@ -67,9 +69,11 @@ Tests:
 | `tests/conftest.py` | same colors in GitHub Actions as on our machines |
 | `tests/test_<topic>.py` | mostly end-to-end tests; `test_run.py` for running tasks, `test_builtins.py` for the small built-in tasks, the others are named after their module |
 
+Benchmarks, the counterpart to tests: a function `bench_<name>` in `benchmarks/bench_<topic>.py`, run by `tools/bench.py` (how to write one is at its top). Few, and typical for daily use.
+
 ## Rules
 
-* Startup time matters (Dani: "always for fast tools"). Check `python -X importtime -m pls_run` before adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`; names needed only in annotations go into an `if TYPE_CHECKING:` block with our own `TYPE_CHECKING = False`, see `ui/console.py`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
+* Startup time matters (Dani: "always for fast tools"). Check `pls bench` and `pls profile` before and after adding imports; import heavy modules lazily. Never import yaml at module level: the config cache exists to skip it. No dataclasses or typing on the start path either (`collections.abc` for `Callable`; names needed only in annotations go into an `if TYPE_CHECKING:` block with our own `TYPE_CHECKING = False`, see `ui/console.py`); `release.py` may use them, it loads only for `pls release`. A test checks all four.
 * When YAML parsing changes (loader, constructors), raise `CACHE_FORMAT` in `config/parse_cache.py`, or old cache entries survive in editable installs.
 * Everything is annotated, private functions and tests too (ruff `ANN`), and `pls typecheck` runs ty for Windows and Linux. For code of one platform ask `sys.platform` or `os.name` in an `if`, which ty understands.
 * Tools and settings: `pyproject.toml`, `uv.lock`, reasons and known traps in `docs/design/toolchain.md`. Tool updates (`uv lock --upgrade`) are a commit of their own.
