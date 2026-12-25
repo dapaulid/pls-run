@@ -34,3 +34,11 @@ jobs:
       # Runs the tests again, so only once per system.
       - run: uv run python -m pls_run -v coverage
         if: matrix.python == '3.15'
+      # Compared with the last release; the checkout above has only this commit.
+      # Only to look at until we know how much the times vary here
+      # (docs/decisions.md), so a slow benchmark does not fail the job.
+      - run: git fetch --quiet --depth=1 --tags origin release:refs/remotes/origin/release
+        if: matrix.python == '3.15'
+      - run: uv run python -m pls_run bench
+        if: matrix.python == '3.15'
+        continue-on-error: true

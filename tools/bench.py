@@ -185,12 +185,13 @@ def show_times(benchmarks: list[Benchmark]) -> int:
         old_cells = [_ms(old), _percent(change)] if old else ["", "new"]
         rows.append([_short(benchmark), _ms(current), *old_cells, note])
     if release is None:
-        print(f"no {RELEASE_BRANCH} to compare with")
         rows = [[row[0], row[1], row[4]] for row in rows]
         _table(["benchmark", "current ms", ""], rows)
+        print(f"\nmedian of {RUNS} runs; no {RELEASE_BRANCH} to compare with")
     else:
         _table(["benchmark", "current ms", "release ms", "change", ""], rows)
-        print(f"\nrelease: {_git('describe', '--tags', '--always', RELEASE_BRANCH)}")
+        version = _git("describe", "--tags", "--always", RELEASE_BRANCH)
+        print(f"\nmedian of {RUNS} runs each, taking turns; release is {version}")
     return 1 if too_slow else 0
 
 

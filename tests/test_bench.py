@@ -52,6 +52,7 @@ class BenchTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertRegex(r.stdout, r"(?m)^quick +\d+  Needs the setup\.$")
         self.assertNotIn("import", r.stdout)
+        self.assertIn("median of 10 runs; no origin/release", r.stdout)
 
     def test_profile(self) -> None:
         r = self.bench("--profile", "import")
@@ -92,6 +93,7 @@ class BenchTest(unittest.TestCase):
         r = self.run_in(p, "slower")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertRegex(r.stdout, r"(?m)^slower +\d+ +\d+ +\+\d+ %  TOO SLOW \(limit \+15 %\)$")
+        self.assertRegex(r.stdout, r"median of 10 runs each, taking turns; release is \w+")
         # Not in the release: timed, but nothing to compare with.
         r = self.run_in(p, "added")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
