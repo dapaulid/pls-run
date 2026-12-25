@@ -27,7 +27,9 @@ from pathlib import Path
 
 FOLDER = Path("benchmarks")
 OUT = Path("build/profile")
-RUNS = 20  # the median of these; one more before them warms up the disk cache
+# The median of these; one more before them warms up the disk cache. Measured
+# 25.12.2026: medians of 10 vary by 103 to 108 ms, of 20 by 103 to 105 ms.
+RUNS = 10
 ROWS = 10  # per table of the profile
 TOO_SMALL = 0.01  # share of the total; less is not worth a row
 

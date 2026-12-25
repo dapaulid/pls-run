@@ -30,12 +30,12 @@ tasks:
   bench:
     desc: how long the benchmarks take ([NAME] for some of them)
     run: uv run python tools/bench.py
-    output: live
+    output: stream
 
   profile:
     desc: where the time goes in the benchmarks ([NAME] for some of them)
     run: uv run python tools/bench.py --profile
-    output: live
+    output: stream
 
   coverage:
     desc: all tests with coverage, fails below the minimum in pyproject.toml (about 20 s)
