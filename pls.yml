@@ -1,7 +1,9 @@
 tasks:
   format:
     desc: format the code and apply safe lint fixes
+    # formatting first breaks most lines that are too long; once more after the fixes
     run: |
+      uv run ruff format .
       uv run ruff check --fix .
       uv run ruff format .
     sources: [src/**, tests/**, tools/**, benchmarks/**, pyproject.toml, uv.lock, '**/*.md']  # as for lint
