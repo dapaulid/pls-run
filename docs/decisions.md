@@ -227,6 +227,14 @@ Reports of the CI (25.12.2026): the values of every `report:` that pls runs in G
 * Costs one request per job. If they fail, `pls ci` warns and still says whether the CI passed.
 * For `bench` only the slowest change: a value per benchmark would need a line in `pls.yml` for each new one.
 
+Certificates on Windows (29.12.2026): `pls ci` failed with `certificate has expired`, although GitHub sent a valid chain. Windows still kept an "ISRG Root X2" that expired on 15.09.2025, in its store for intermediate certificates (`CA`). Python loads that store too, and OpenSSL prefers what it finds there to what the server sends.
+
+* **On Windows only the store `ROOT`.** Servers send their intermediates themselves, so nothing is missing, and the verification stays complete. Checked with Python 3.12 and 3.15: GitHub answers; expired, wrong host and untrusted root are still refused.
+* Rejected: leaving out only expired certificates. Works too, but each one has to be loaded and checked on its own.
+* Rejected: clearing the verification flags of OpenSSL (`TRUSTED_FIRST`, `STRICT`, `PARTIAL_CHAIN`). Tried one by one, none helped.
+* Rejected: deleting the certificate from Windows. Helps only one computer, and it may come back.
+* Rejected: a package. `truststore` lets Windows itself verify and is the one to take if pls ever talks to more servers than GitHub; for one address not worth a second dependency.
+
 `pls push` (24.12.2026): Dani typed it by mistake, and it was a good idea, since `git push` and then `pls ci` is what one does after every commit. It does not ask, because typing `push` says it all, and runs only from a terminal, so that no AI assistant pushes by accident. Rejected: `pls ci` offering to push. A command for looking should stay harmless.
 
 ## install

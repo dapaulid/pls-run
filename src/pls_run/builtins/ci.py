@@ -12,6 +12,8 @@ import glob
 import json
 import os
 import re
+import ssl
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -241,12 +243,32 @@ def _get(path: str) -> dict:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "pls"}
     request = urllib.request.Request(API + path, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S) as response:
+        with urllib.request.urlopen(
+            request, timeout=REQUEST_TIMEOUT_S, context=_ssl_context()
+        ) as response:
             return json.load(response)
     except urllib.error.HTTPError as e:
         raise CiUnknownError(_explain(e)) from None
     except (OSError, ValueError) as e:  # no network, timeout; no JSON (a proxy, say)
         raise CiUnknownError(f"cannot reach GitHub: {getattr(e, 'reason', e)}") from None
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """Python's default with full verification, but on Windows without the
+    intermediate certificates that Windows keeps (store "CA"). OpenSSL prefers
+    them to the ones the server sends, even when they have expired."""
+    if sys.platform != "win32":
+        return ssl.create_default_context()
+    roots = b"".join(
+        certificate
+        for certificate, encoding, trust in ssl.enum_certificates("ROOT")
+        if encoding == "x509_asn"
+        and (trust is True or (trust and ssl.Purpose.SERVER_AUTH.oid in trust))
+    )
+    context = ssl.create_default_context(cadata=roots)
+    # With cadata Python skips this: it reads SSL_CERT_FILE, say for a company proxy.
+    context.set_default_verify_paths()
+    return context
 
 
 def _explain(error: urllib.error.HTTPError) -> str:

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import ssl
 import subprocess
+import sys
 import unittest
 
 from project import Project
@@ -237,6 +239,36 @@ class CiTest(unittest.TestCase):
                 self.assertRaisesRegex(ci.CiUnknownError, message),
             ):
                 ci._get("/x")
+
+    def test_verifies_certificates(self) -> None:
+        from pls_run.builtins import ci
+
+        context = ci._ssl_context()
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+    @unittest.skipUnless(sys.platform == "win32", "only Windows has certificate stores")
+    def test_ignores_intermediate_certificates_of_windows(self) -> None:
+        from unittest import mock
+
+        from pls_run.builtins import ci
+
+        server, other = ssl.Purpose.SERVER_AUTH.oid, ssl.Purpose.CLIENT_AUTH.oid
+        stores = {
+            "ROOT": [
+                (b"all,", "x509_asn", True),
+                (b"server,", "x509_asn", {server}),
+                (b"other,", "x509_asn", {other}),
+                (b"pkcs,", "pkcs_7_asn", True),
+            ],
+            "CA": [(b"intermediate,", "x509_asn", True)],
+        }
+        with (
+            mock.patch("ssl.enum_certificates", side_effect=stores.get),
+            mock.patch("ssl.create_default_context") as create,
+        ):
+            ci._ssl_context()
+        create.assert_called_once_with(cadata=b"all,server,")
 
     def test_interrupted(self) -> None:
         import io

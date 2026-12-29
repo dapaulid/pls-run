@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: on Windows `pls ci`, `pls push` and `pls release` could not reach GitHub (`certificate has expired`) when Windows still kept an old intermediate certificate
+
 ## 0.7.0 – Side by side
 
 - `pls ci` and `pls push` show the values of every `report` from the CI, one column per system. Needs this version of pls in the CI, too
