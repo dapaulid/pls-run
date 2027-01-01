@@ -15,7 +15,7 @@ from ..config.model import LIVE, ON_ERROR, STREAM, Config, ConfigError, Task
 from ..ui.console import BOLD, DIM, GREEN, RED, YELLOW, Ui
 from ..ui.terminal import is_terminal
 from ..ui.text import duration
-from ..util.exitcodes import INTERRUPTED, NOT_FOUND
+from ..util.exitcodes import INTERRUPTED, NOT_FOUND, TIMED_OUT
 from ..util.state import state_dir
 from . import timings
 from .cache import Cache, fingerprint
@@ -23,6 +23,8 @@ from .cache import Cache, fingerprint
 TYPE_CHECKING = False  # not from typing: slow to import (docs/decisions.md)
 if TYPE_CHECKING:
     from typing import BinaryIO
+
+    from .nice import Limit
 
 TAIL_LINES = 50  # lines of output shown when a command fails
 # A task known to be shorter gets no status line: it would only flicker (Dani,
@@ -78,12 +80,30 @@ def plan(config: Config, name: str) -> list[Task]:
     return order
 
 
+def stop(proc: subprocess.Popen[bytes]) -> None:
+    """After Ctrl+C: it reaches the command, too (same console), so give it a
+    moment to end by itself."""
+    try:
+        proc.wait(timeout=STOP_TIMEOUT_S)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        proc.kill()
+        proc.wait()
+
+
 class Runner:
-    def __init__(self, config: Config, ui: Ui, verbose: bool = False, force: bool = False) -> None:
+    def __init__(
+        self,
+        config: Config,
+        ui: Ui,
+        verbose: bool = False,
+        force: bool = False,
+        limit: Limit | None = None,
+    ) -> None:
         self.config = config
         self.ui = ui
         self.verbose = verbose
         self.force = force
+        self.limit = limit  # --nice: for the whole run, with the deps
         self.cache = Cache(config.root)
         # (task name, rows) of every task with a report, shown together above
         # the last line (docs/design/report.md).
@@ -94,30 +114,38 @@ class Runner:
         start = time.perf_counter()
         several = len(tasks) > 1
         outcome = Outcome(ok=True)  # there is always a task, but ty cannot know
-        for task in tasks:
-            extra = args if task.name == name else []
-            try:
-                outcome = self._run_task(task, extra)
-            except Interrupted:
-                self._summary(
-                    f"{self.ui.warn} {task.name} interrupted",
-                    f"after {duration(time.perf_counter() - start)}, ended {_now()}",
-                    YELLOW,
-                    BOLD,
-                )
-                return INTERRUPTED
-            if several and (task.commands or not outcome.ok):
-                self._task_line(task, outcome)
-            if not outcome.ok:
-                self._show_reports(name)
-                self._summary(
-                    f"{self.ui.fail} {name} FAILED",
-                    f"after {duration(time.perf_counter() - start)}, ended {_now()}",
-                    RED,
-                    BOLD,
-                )
-                return outcome.code or 1
+        running = name
+        try:
+            if self.limit:
+                self.limit.start()
+            for task in tasks:
+                running = task.name
+                outcome = self._run_task(task, args if task.name == name else [])
+                if several and (task.commands or not outcome.ok):
+                    self._task_line(task, outcome)
+                if not outcome.ok:
+                    break
+            if self.limit:
+                self.limit.stop()
+        except (Interrupted, KeyboardInterrupt):  # the second one between two commands
+            if self.limit and self.limit.timed_out:
+                return self._timed_out(self.limit, name)
+            self._summary(
+                f"{self.ui.warn} {running} interrupted",
+                f"after {duration(time.perf_counter() - start)}, ended {_now()}",
+                YELLOW,
+                BOLD,
+            )
+            return INTERRUPTED
         self._show_reports(name)
+        if not outcome.ok:
+            self._summary(
+                f"{self.ui.fail} {name} FAILED",
+                f"after {duration(time.perf_counter() - start)}, ended {_now()}",
+                RED,
+                BOLD,
+            )
+            return outcome.code or 1
         if not self.config.tasks[name].summary:
             return 0
         if not several and outcome.skipped:
@@ -129,6 +157,22 @@ class Runner:
                 GREEN,
             )
         return 0
+
+    def _timed_out(self, limit: Limit, name: str) -> int:
+        from . import nice
+
+        if not limit.wait_until_ended():
+            self.ui.error("pls: some processes could not be ended and may still run")
+        self._summary(
+            f"{self.ui.warn} nice timed out at the limit of {nice.shown(limit.seconds)}",
+            f"ended {_now()}",
+            YELLOW,
+            BOLD,
+        )
+        option = f"--limit {nice.longer(limit.seconds)}"
+        again = f"pls nice {option} ..." if name == "nice" else f"pls --nice {option} {name}"
+        self.ui.note(f"  longer: {again}")
+        return TIMED_OUT
 
     def _summary(self, result: str, detail: str, *codes: str) -> None:
         """The last line: the result in color, the details in gray so that
@@ -358,7 +402,7 @@ class Runner:
                 ui.status(f"… {task.name}  {progress}  {ui.paint(line, DIM)}")
                 reader.join(STATUS_INTERVAL_S)  # returns at once when the output ends
         except KeyboardInterrupt:
-            self._stop(proc)
+            stop(proc)
             reader.join(LAST_OUTPUT_S)
             raise Interrupted(b"".join(chunks)) from None
         finally:
@@ -373,17 +417,8 @@ class Runner:
         try:
             return proc.wait()
         except KeyboardInterrupt:
-            self._stop(proc)
+            stop(proc)
             raise Interrupted() from None
-
-    @staticmethod
-    def _stop(proc: subprocess.Popen[bytes]) -> None:
-        # Ctrl+C reaches the child too (same console); give it a moment.
-        try:
-            proc.wait(timeout=STOP_TIMEOUT_S)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            proc.kill()
-            proc.wait()
 
     def _show_failure(self, task: Task, line: str, output: bytes, log_path: str) -> None:
         ui = self.ui

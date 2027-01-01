@@ -25,6 +25,8 @@ Without a task, lists all tasks. `pls init` writes a first {FILENAME}.
 options:
   -v, --verbose   show all output live (normally only shown on failure)
   -f, --force     run even if the task is up to date
+      --nice      low priority, and stop after 1 min (any command: pls nice COMMAND)
+      --limit 5m  with --nice: stop later (or earlier: 30s)
   -l, --list      list tasks
   -V, --version   show the version
   -h, --help      show this help
@@ -36,7 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     utf8_when_piped(sys.stdout)
     ui = Ui()
 
-    verbose = force = False
+    verbose = force = nice = False
+    limit_text = None
     position = 0
     while position < len(argv) and argv[position].startswith("-"):
         option = argv[position]
@@ -44,6 +47,11 @@ def main(argv: list[str] | None = None) -> int:
             verbose = True
         elif option in ("-f", "--force"):
             force = True
+        elif option == "--nice":
+            nice = True
+        elif option == "--limit":
+            position += 1
+            limit_text = argv[position] if position < len(argv) else ""
         elif option in ("-l", "--list"):
             pass  # listing is what happens without a task anyway
         elif option in ("-V", "--version"):
@@ -58,9 +66,12 @@ def main(argv: list[str] | None = None) -> int:
         position += 1
     task_name = argv[position] if position < len(argv) else None
     args = argv[position + 1 :]
+    if limit_text is not None and not nice:
+        ui.error("pls: --limit only works together with --nice")
+        return 2
 
     path = find(os.getcwd())
-    if path is None:
+    if path is None and task_name != "nice":
         # Without pls.yml there is no project, and so no root for the
         # built-in tasks (clean in a strange directory could delete someone
         # else's build/). Only init works here, it makes the project.
@@ -73,9 +84,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        config = load(path)
+        # Any command can be nice, also outside of a project.
+        config = load(path) if path else _only_nice()
         if task_name is None:
-            show_list(config, path)
+            show_list(config)
             return 0
         if task_name not in config.tasks:
             ui.error(
@@ -83,13 +95,30 @@ def main(argv: list[str] | None = None) -> int:
                 hint=suggest(task_name, config.tasks) + " (pls lists all)",
             )
             return 2
-        return Runner(config, ui, verbose=verbose, force=force).run(task_name, args)
+        if task_name == "nice" and config.tasks["nice"].origin == BUILTIN:
+            from .builtins.nice import split_limit  # lazy: only needed here
+
+            nice = True
+            own_limit, args = split_limit(args)
+            limit_text = limit_text if own_limit is None else own_limit
+        limit = None
+        if nice:
+            from .core.nice import DEFAULT_LIMIT_S, Limit, parse_limit  # lazy, too
+
+            try:
+                limit = Limit(DEFAULT_LIMIT_S if limit_text is None else parse_limit(limit_text))
+            except ValueError as e:
+                ui.error(f"pls: {e}")
+                return 2
+        runner = Runner(config, ui, verbose=verbose, force=force, limit=limit)
+        return runner.run(task_name, args)
     except ConfigError as e:
         ui.error(f"pls: {e}")
         return 2
 
 
-def show_list(config: Config, path: str) -> None:
+def show_list(config: Config) -> None:
+    path = config.path
     ui = Ui(sys.stdout)
     own = os.path.basename(path)
     width = max((len(n) for n in config.tasks), default=0)
@@ -103,3 +132,9 @@ def show_list(config: Config, path: str) -> None:
         origin = "" if task.origin == own else ui.paint(f"  ({task.origin})", DIM)
         print(f"  {ui.paint(task.name.ljust(width), look)}  {task.desc}{origin}")
     print(ui.paint("\nRun one with: pls <task> [args...]", DIM))
+
+
+def _only_nice() -> Config:
+    from .builtins.tasks import nice_task  # lazy: only needed without a project
+
+    return Config(os.getcwd(), "", {"nice": nice_task()})

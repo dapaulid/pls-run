@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New built-in task `pls nice COMMAND`: runs any command with low priority and stops it, with everything it started, after 1 min (`--limit 5m` for longer). `pls --nice [--limit 5m] TASK` does the same for a task with its `deps`
 - Fix: on Windows `pls ci`, `pls push` and `pls release` could not reach GitHub (`certificate has expired`) when Windows still kept an old intermediate certificate
 
 ## 0.7.0 – Side by side

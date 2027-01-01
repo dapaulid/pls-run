@@ -189,6 +189,30 @@ Measured with both changes (same method as above): `pls` 139 ms before, 94 ms af
 
 First plan: shared tasks in a `pls-common.yml` in Dani's private claude-collaboration repo, copied into each project. Rejected (20.12.2026): CI cannot read the private repo, and copies go stale. Since pls is our own tool, shared tasks are built in (`builtins/`), updated with `uv tool upgrade pls-run`, and a project overrides one with a task of the same name.
 
+## nice
+
+Dani's idea, 01.01.2027. Our rule was that Claude announces commands that take longer than a minute, and it often failed, because Claude had to guess the time first. Now pls enforces the limit, and Claude only has to remember `nice`. The low priority keeps the computer usable meanwhile.
+
+Both for commands and for tasks, because both were the problem. From Claude's transcripts up to 01.01.2027 (rough: waiting for a permission counts, too):
+
+| Kind | Commands | over 1 min |
+|---|---|---|
+| tasks of pls | 1076 | 124 |
+| scripts in `scratchpad/` | 720 | 128 |
+| scripts within the command | 462 | 22 |
+| others | 1340 | 46 |
+
+* **Names:** not `pls run`, where nobody expects a limit (Dani). `nice` is known from Unix for the low priority. The switch `--nice` rather than a key in `pls.yml`, to decide it each time (Dani).
+* **The message** is yellow, like `interrupted`, and names `nice` as the cause (Dani).
+* **One way for both:** `cli.py` turns `pls nice X` into the built-in task `nice` with a limit. At the limit pls interrupts itself, so that everything ends as after Ctrl+C, with the last lines of the output. Then it ends all processes that are left.
+* **All processes, not only the command:** otherwise the workers of a pool would go on. On Windows pls puts itself into a job, before it starts anything; on Linux it becomes the "subreaper", so that orphans stay its descendants, and finds them in `/proc`. Rejected: a process group of its own for the command, because then Ctrl+C no longer reaches it.
+* **Refused when the command is called like a task:** `pls nice test` would run the program `test` of Git Bash, which does nothing.
+* **No last line on success,** as with `summary: on-error`: it is called again and again.
+
+Left out for now: limiting the cores (the low priority should do; measure if it does not), and a hook in Claude Code that refuses commands without `nice` (a simple rule is usually enough; count again with the transcripts).
+
+Startup time unchanged: the code is loaded only when it is used.
+
 ## clean and clean-all
 
 * Convention: everything generated goes into `build/`. So `clean` is just "delete build/", no list of paths per project.

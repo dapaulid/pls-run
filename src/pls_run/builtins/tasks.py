@@ -33,6 +33,7 @@ TIMINGS_BAR = 20  # width of the bar in `pls timings`
 
 def builtin_tasks() -> list[Task]:
     return [
+        nice_task(),
         Task(
             name="clean",
             origin=BUILTIN,
@@ -87,6 +88,18 @@ def builtin_tasks() -> list[Task]:
             "([N] [TASK] [--min SECONDS], default 10 over 1 s; --reset [TASK])",
         ),
     ]
+
+
+def nice_task() -> Task:
+    return Task(
+        name="nice",
+        origin=BUILTIN,
+        action=_nice,
+        # Called again and again, and the output of the command says it all.
+        summary=False,
+        desc="run any command with low priority, stopped after 1 min "
+        "([--limit 5m] COMMAND; for a task: pls --nice TASK)",
+    )
 
 
 def timings(config: Config, ui: Ui, args: list[str]) -> int:
@@ -226,6 +239,12 @@ def _init(config: Config, ui: Ui, args: list[str]) -> int:
     from . import init  # lazy: only needed here
 
     return init.run(os.getcwd(), ui, args, found=config.path)
+
+
+def _nice(config: Config, ui: Ui, args: list[str]) -> int:
+    from .nice import nice  # lazy: only needed here
+
+    return nice(config, ui, args)
 
 
 def _push(config: Config, ui: Ui, args: list[str]) -> int:

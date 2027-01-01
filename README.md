@@ -174,10 +174,11 @@ errors       2     (expected at most 0)
 
 ## Built-in tasks
 
-Every project has these, without a line in `pls.yml`. Without a `pls.yml` there is no project, so only `pls init` works there: it makes one. A task of the same name in `pls.yml` replaces them.
+Every project has these, without a line in `pls.yml`. Without a `pls.yml` there is no project, so only `pls init` works there, which makes one, and `pls nice`, which needs none. A task of the same name in `pls.yml` replaces them.
 
 | Task | What it does |
 |---|---|
+| `nice` | runs any command with low priority and stops it after 1 min (see below) |
 | `clean` | deletes `build/` |
 | `clean-all` | deletes everything git ignores (`git clean -fdX`) plus `.pls/`, like a fresh checkout. Lists what it would remove and asks first; `-y` skips the question. Untracked files that git does not ignore stay: they are probably work in progress |
 | `install` | installs the dependencies and, if the project offers a command, puts it on PATH as an editable install (it runs the current code, from any console). `package.json`: `npm install`, plus `npm link` if it has `"bin"`. `pyproject.toml` with `[project.scripts]`: `uv tool install --editable .`. Shows each command first; `-n` only shows them |
@@ -190,6 +191,27 @@ Every project has these, without a line in `pls.yml`. Without a `pls.yml` there 
 **Convention:** everything a project generates goes into `build/`. That is why `clean` needs no configuration.
 
 `clean-all` also removes `node_modules/`, `.venv/`, `.env` and local settings, if they are ignored. Read the list before you say yes.
+
+## Nice: low priority and a time limit
+
+For commands of which nobody knows how long they take, such as the scripts an AI assistant writes on the way. The computer stays usable, and nothing runs for longer than expected.
+
+```
+pls nice python measure.py              # any command, in the current folder, stopped after 1 min
+pls nice --limit 5m python measure.py   # later; or earlier: 30s
+pls --nice check                        # a task of pls.yml
+pls --nice --limit 3m bench             # the limit is for the task and its deps together
+```
+
+```
+⚠ nice timed out at the limit of 1 min (ended 2027-01-01 09:12:07)
+  longer: pls nice --limit 5m ...
+```
+
+* At the limit, the command and everything it started are ended at once, without a chance to clean up. If it was changing files, check them.
+* The exit code is then 124, as with `timeout` on Linux.
+* There is no shell: for pipes and loops, write a script, or use `pls nice bash -c '...'`. With `pls nice` inside a loop, every round has a limit of its own.
+* `pls nice` prints nothing of its own when the command worked.
 
 ## Releasing
 
@@ -226,10 +248,11 @@ pls                 list tasks
 pls TASK [ARGS...]  run a task
 pls -v TASK         show all output live
 pls -f TASK         run even if up to date
+pls --nice TASK     low priority, stop after 1 min (--limit 5m: later)
 pls -h              help
 ```
 
-Exit code: that of the failing command, 2 for errors in `pls.yml`, 130 after Ctrl+C.
+Exit code: that of the failing command, 2 for errors in `pls.yml`, 124 after the time limit of `nice`, 130 after Ctrl+C.
 
 pls keeps its state in `.pls/` (logs, task cache, the parsed `pls.yml` so that an unchanged file starts faster, and earlier run times for the progress bar) and puts a `.gitignore` there, so git ignores it without changes to your project.
 

@@ -47,19 +47,22 @@ Files in `src/pls_run/`:
 | `core/cache.py` | fingerprints for `sources`/`outputs` (`.pls/cache.json`), with the last report of a task |
 | `core/report.py` | `report`: values from the output (regex), expectations, the block above the last line; loaded only when a task has one (imports `re`) |
 | `core/ci_report.py` | reports in GitHub Actions: written as annotations by the runner, read and shown as a table by `pls ci` |
+| `core/nice.py` | the time limit of `pls nice` and `--nice`; loaded only then |
 | `core/timings.py` | earlier run times per task and arguments (`.pls/timings.json`), median as estimate for the progress bar, table for `pls timings` |
 | `builtins/tasks.py` | the list of built-in tasks, with `clean`, `clean-all` and `timings`; convention: generated files go into `build/`. The files below are loaded only when used |
 | `builtins/init.py` | `pls init`: a first pls.yml from npm scripts and Python tests |
 | `builtins/install.py` | `pls install`: npm install/link, uv tool install --editable |
 | `builtins/ci.py` | `pls ci`: result of the GitHub Actions for the current commit (public API, no login); `is_green` for `release` |
+| `builtins/nice.py` | `pls nice COMMAND`: runs the command; the limit is set in `cli.py`, as for `--nice` |
 | `builtins/push.py` | `pls push`: git push, then the CI result; only from a terminal |
 | `builtins/release.py` | `pls release`: version from CHANGELOG.md, checks, tag, atomic push |
 | `ui/console.py` | messages (`ui.error`, `ui.warning`, `ui.note`), questions, colors, symbols, status line with progress bar |
 | `ui/terminal.py` | terminal or pipe, UTF-8 when piped, ANSI on Windows |
 | `ui/text.py` | cuts text to a width, formats times |
 | `util/state.py` | the `.pls/` folder: file stamps (size, mtime), atomic JSON writes with a per-process temp file |
+| `util/process_tree.py` | low priority, and ending everything pls has started (a job on Windows, `/proc` on Linux) |
 | `util/git.py` | calls git for the built-in tasks; a missing git is an ordinary failure |
-| `util/exitcodes.py` | exit codes with a fixed meaning (127, 130) |
+| `util/exitcodes.py` | exit codes with a fixed meaning (124, 127, 130) |
 | `util/suggest.py` | "did you mean ...?" for mistyped names |
 
 Tests:
