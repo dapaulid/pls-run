@@ -200,7 +200,7 @@ For commands of which nobody knows how long they take, such as the scripts an AI
 pls nice python measure.py              # any command, in the current folder, stopped after 1 min
 pls nice --limit 5m python measure.py   # later; or earlier: 30s
 pls --nice check                        # a task of pls.yml
-pls --nice --limit 3m bench             # the limit is for the task and its deps together
+pls --nice --limit 3m check             # the limit is for the task and its deps together
 ```
 
 ```
